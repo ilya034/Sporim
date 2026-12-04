@@ -1,0 +1,90 @@
+import { after, before, beforeEach, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+let vite, api, journal, event
+const originalFetch = globalThis.fetch
+const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+const store = new Map()
+const attempt = {
+  key: '07fa4f87-6df3-4227-b69b-af09f0c472ce',
+  body: { outcomeId: 'yes', stake: 150, thesis: 'Мой аргумент' },
+}
+const selection = { outcomeId: 'yes', stake: 150 }
+
+before(async () => {
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+    getItem: key => store.get(key) ?? null,
+    setItem: (key, value) => store.set(key, value),
+    removeItem: key => store.delete(key),
+  } })
+  vite = await createServer({ server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true, include: [] } })
+  api = await vite.ssrLoadModule('/src/api/predictions.ts')
+  journal = await vite.ssrLoadModule('/src/api/predictionAttempt.ts')
+})
+beforeEach(() => {
+  store.clear()
+  sessionStorage.setItem('sporim.accessToken', 'test-account')
+  event = { id: 'event-A', title: 'Событие', status: 'open', myPrediction: null,
+    acceptUntil: '2099-12-31T12:00:00Z', outcomes: [{ id: 'yes', title: 'Да' }] }
+})
+after(async () => {
+  globalThis.fetch = originalFetch
+  if (storageDescriptor) Object.defineProperty(globalThis, 'sessionStorage', storageDescriptor)
+  else delete globalThis.sessionStorage
+  await vite?.close()
+})
+
+async function saveAttempt(demo) {
+  const slot = await journal.attemptSlot(event.id, demo)
+  sessionStorage.setItem(slot, JSON.stringify(attempt))
+  return slot
+}
+
+test('demo keeps the thesis, original time and exactly one debit on replay after closing', async () => {
+  await saveAttempt(true)
+  const before = api.getDemoWallet()
+  const first = await api.submitPrediction(event, selection, attempt.key, true)
+  event.acceptUntil = '2000-01-01T00:00:00Z'
+  const second = await api.submitPrediction(event, selection, attempt.key, true)
+  assert.equal(first.prediction.thesisText, attempt.body.thesis)
+  assert.deepEqual(second.prediction, first.prediction)
+  assert.equal(second.isDuplicateReplay, true)
+  assert.equal(second.updatedBalance, before.balance - selection.stake)
+  assert.equal(api.getDemoWallet().transactions.length, before.transactions.length + 1)
+})
+
+test('lost response can be replayed with the original body and key', async () => {
+  const slot = await saveAttempt(false)
+  const requests = []
+  globalThis.fetch = async (_url, init) => {
+    requests.push({ key: init.headers['Idempotency-Key'], body: init.body })
+    if (requests.length === 1) throw new TypeError('offline')
+    return Response.json({ prediction: { id: 'saved', createdAt: '2026-11-27T13:15:00Z' },
+      updatedBalance: 850, isDuplicateReplay: true })
+  }
+  await assert.rejects(api.submitPrediction(event, selection, attempt.key, false), /offline/)
+  const restored = journal.readAttempt(slot)
+  const result = await api.submitPrediction(event, restored.body, restored.key, false)
+  assert.deepEqual(requests[0], requests[1])
+  assert.deepEqual(JSON.parse(requests[1].body), attempt.body)
+  assert.equal(result.updatedBalance, 850)
+  assert.equal(result.prediction.createdAt, '2026-11-27T13:15:00Z')
+})
+
+test('confirmed requests are isolated by account, event and demo mode', async () => {
+  await saveAttempt(false)
+  assert.equal(journal.readAttempt(await journal.attemptSlot(event.id, true)), null)
+  assert.equal(journal.readAttempt(await journal.attemptSlot('another-event', false)), null)
+  sessionStorage.setItem('sporim.accessToken', 'another-account')
+  assert.equal(journal.readAttempt(await journal.attemptSlot(event.id, false)), null)
+})
+
+test('closed event and insufficient balance are definitive rejections', async () => {
+  for (const [status, code] of [[409, 'EVENT_CLOSED'], [400, 'INSUFFICIENT_BALANCE']]) {
+    globalThis.fetch = async () => Response.json({ code, message: 'Отказ' }, { status })
+    await assert.rejects(api.submitPrediction(event, selection, attempt.key, false),
+      err => err instanceof journal.PredictionRejected && err.closed === (status === 409))
+  }
+})

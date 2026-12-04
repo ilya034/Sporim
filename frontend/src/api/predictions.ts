@@ -1,3 +1,4 @@
+import { attemptSlot, readAttempt, PredictionRejected } from './predictionAttempt'
 import { mockWallet } from '../data/mockWallet'
 import type { EventDetails, UserPredictionSummary } from '../types'
 import type { WalletSummary } from './wallet'
@@ -33,6 +34,7 @@ export function acceptsPredictions(event: EventDetails) {
 }
 
 interface PredictionRequest {
+  thesis?: string
   outcomeId: string
   stake: number
 }
@@ -49,6 +51,15 @@ export async function submitPrediction(
   key: string,
   isDemo: boolean,
 ): Promise<PredictionResponse> {
+  // Use the immutable confirmed body for both the first POST and a recovered retry.
+  const owner = sessionHeaders()?.Authorization
+  const slot = await attemptSlot(event.id, isDemo)
+  if (!isDemo && owner !== sessionHeaders()?.Authorization) throw new Error('Сессия изменилась')
+  const confirmed = readAttempt(slot)
+  if (confirmed) {
+    if (confirmed.key !== key) throw new Error('Уже есть прогноз, ожидающий подтверждения сервера')
+    request = confirmed.body
+  }
   if (isDemo) {
     const state = readDemoState()
     const existing = state.predictions[event.id] ?? event.myPrediction
@@ -66,6 +77,7 @@ export async function submitPrediction(
     const createdAt = new Date().toISOString()
     const prediction: UserPredictionSummary = {
       id: key,
+      thesisText: request.thesis ?? null,
       shortCode: '',
       proofUrl: '',
       outcomeId: outcome.id,
@@ -95,12 +107,19 @@ export async function submitPrediction(
   const headers = sessionHeaders()
   if (!headers) throw new Error('Войдите, чтобы сделать прогноз')
   const response = await fetch(`${baseUrl}/api/v1/events/${encodeURIComponent(event.id)}/predictions`, {
+    signal: AbortSignal.timeout(15000),
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': key },
     body: JSON.stringify(request),
   })
   if (!response.ok) {
     const error = await response.json().catch(() => null)
+    if (response.status === 409 && error?.code === 'EVENT_CLOSED') {
+      throw new PredictionRejected('Приём прогнозов уже закрыт', true)
+    }
+    if ([400, 403, 404, 422].includes(response.status)) {
+      throw new PredictionRejected(error?.message ?? 'Сервер отклонил прогноз')
+    }
     if (response.status === 401) throw new Error('Сессия истекла. Войдите повторно')
     if (error?.code === 'EVENT_CLOSED') throw new Error('Приём прогнозов уже закрыт')
     throw new Error(error?.message ?? 'Не удалось отправить прогноз. Попробуй ещё раз')

@@ -1,0 +1,15 @@
+.prediction-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 4.5rem;
+  resize: vertical;
+  padding: .65rem;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+.prediction-review dl { margin: 0; }
+.prediction-review dt { margin-top: .5rem; font-weight: 600; }
+.prediction-review dd { margin: .15rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

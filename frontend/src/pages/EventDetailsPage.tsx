@@ -1,3 +1,6 @@
+import { attemptSlot, readAttempt, PredictionRejected, type PredictionAttempt } from '../api/predictionAttempt'
+import { PredictionReview } from '../components/PredictionReview'
+import '../components/prediction-review.css'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getEvent } from '../api/events'
@@ -14,6 +17,16 @@ import {
 } from '../utils/formatters'
 
 export function EventDetailsPage() {
+  const [sessionRevision, setSessionRevision] = useState(0)
+  useEffect(() => {
+    const changed = () => setSessionRevision(value => value + 1)
+    window.addEventListener('sporim:session-changed', changed)
+    return () => window.removeEventListener('sporim:session-changed', changed)
+  }, [])
+  return <SessionEvent key={sessionRevision} />
+}
+
+function SessionEvent() {
   const { eventId = '' } = useParams()
   return <EventDetailsContent key={eventId} eventId={eventId} />
 }
@@ -26,6 +39,12 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
   const [submissionError, setSubmissionError] = useState('')
   const request = useRef<{ outcomeId: string; stake: number; key: string } | null>(null)
   const submitting = useRef(false)
+  const [argumentOpen, setArgumentOpen] = useState(false)
+  const [thesis, setThesis] = useState('')
+  const [review, setReview] = useState<PredictionAttempt | null>(null)
+  const [pending, setPending] = useState(false)
+  const [slot, setSlot] = useState('')
+  const [receiptBalance, setReceiptBalance] = useState<number | null>(null)
   const [deadlinePassed, setDeadlinePassed] = useState(false)
   const [event, setEvent] = useState<EventDetails | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -36,6 +55,22 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
     let ignore = false
     setIsLoading(true)
     setError(null)
+
+    attemptSlot(eventId, isDemo).then(key => {
+      if (ignore) return
+      const saved = readAttempt(key)
+      setSlot(key)
+      if (saved) {
+        setReview(saved)
+        setPending(true)
+        setOutcomeId(saved.body.outcomeId)
+        setStakeInput(String(saved.body.stake))
+        setArgumentOpen(Boolean(saved.body.thesis))
+        setThesis(saved.body.thesis ?? '')
+      }
+    }).catch(() => {
+      if (!ignore) setSubmissionError('Не удалось открыть хранилище вкладки для безопасного повтора')
+    })
 
     getEvent(eventId)
       .then((response) => {
@@ -66,6 +101,14 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
     }, 1000)
     return () => window.clearInterval(timer)
   }, [event])
+
+  useEffect(() => {
+    if (event?.myPrediction && slot) {
+      sessionStorage.removeItem(slot)
+      setReview(null)
+      setPending(false)
+    }
+  }, [event?.myPrediction, slot])
 
   if (isLoading) {
     return (
@@ -126,17 +169,71 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
       return
     }
 
+    if (!slot || review) return
     if (request.current?.outcomeId !== outcomeId || request.current.stake !== stake) {
       request.current = { outcomeId, stake, key: crypto.randomUUID() }
     }
+    const explanation = thesis.trim()
+    setSubmissionError('')
+    setReview({
+      key: request.current.key,
+      body: { outcomeId, stake, ...(explanation && { thesis: explanation }) },
+    })
+  }
+
+  async function confirmPrediction() {
+    if (!review || !slot || submitting.current || needsLogin) return
+    const { outcomeId, stake } = review.body
+    if (!pending) {
+      if (!acceptsPredictions(currentEvent)) {
+        setDeadlinePassed(true)
+        setReview(null)
+        return
+      }
+      if (!wallet || stake > wallet.balance) {
+        setSubmissionError(wallet ? 'Недостаточно баллов для этой ставки' : 'Дождись загрузки баланса')
+        setReview(null)
+        return
+      }
+    }
+    request.current = { outcomeId, stake, key: review.key }
     submitting.current = true
     setIsSubmitting(true)
     setSubmissionError('')
     try {
+      const owner = sessionHeaders()?.Authorization
+      if (slot !== await attemptSlot(eventId, isDemo) || (!isDemo && owner !== sessionHeaders()?.Authorization)) {
+        throw new Error('Сессия изменилась')
+      }
+      sessionStorage.setItem(slot, JSON.stringify(review))
+      setPending(true)
       const { prediction } = await submitPrediction(currentEvent, { outcomeId, stake }, request.current.key, isDemo)
+        .then(result => {
+          if (!Number.isSafeInteger(result?.updatedBalance) || result.updatedBalance < 0
+              || !result.prediction?.id || !Number.isFinite(Date.parse(result.prediction.createdAt))
+              || typeof result.prediction.outcomeTitle !== 'string'
+              || !Number.isSafeInteger(result.prediction.stakeAmount)) {
+            throw new Error('Ответ сервера неполный. Повтори отправку')
+          }
+          setReceiptBalance(result.updatedBalance)
+          return result
+        })
+      sessionStorage.removeItem(slot)
       setEvent({ ...currentEvent, myPrediction: prediction })
       window.dispatchEvent(new Event('sporim:wallet-changed'))
     } catch (cause) {
+      if (cause instanceof PredictionRejected || isDemo) {
+        sessionStorage.removeItem(slot)
+        setReview(null)
+        setPending(false)
+        request.current = null
+        if (cause instanceof PredictionRejected && cause.closed) setDeadlinePassed(true)
+        window.dispatchEvent(new Event('sporim:wallet-changed'))
+      }
+      if (cause instanceof DOMException && cause.name === 'TimeoutError') {
+        setSubmissionError('Сервер не ответил вовремя. Повтори отправку')
+        return
+      }
       setSubmissionError(cause instanceof TypeError
         ? 'Нет связи с сервером. Повтори отправку'
         : cause instanceof Error ? cause.message : 'Не удалось отправить прогноз')
@@ -193,6 +290,11 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
             <h2>Варианты исхода</h2>
           </div>
 
+          {review && !event.myPrediction && (pending || isOpen) ? (
+            <PredictionReview attempt={review} pending={pending} busy={isSubmitting}
+              outcome={event.outcomes.find(item => item.id === review.body.outcomeId)?.title ?? review.body.outcomeId}
+              onConfirm={confirmPrediction} onEdit={() => { setReview(null); setSubmissionError('') }} />
+          ) : (
           <form onSubmit={handlePrediction}>
             <fieldset className="outcome-list prediction-outcomes" disabled={isSubmitting}>
               <legend className="prediction-legend">{canPredict ? 'Выбери исход' : 'Исходы события'}</legend>
@@ -237,12 +339,28 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
               <div className="panel-note" role="status">
                 <span>Прогноз зафиксирован</span>
                 {event.myPrediction.outcomeTitle} · {event.myPrediction.stakeAmount} б.
+                {event.myPrediction.thesisText && <small>Пояснение · {event.myPrediction.thesisText}</small>}
+                <small>{isDemo ? 'Время в деморежиме' : 'Серверное время'} · <time dateTime={event.myPrediction.createdAt}>
+                  {new Date(event.myPrediction.createdAt).toLocaleString('ru-RU')}</time></small>
+                {receiptBalance !== null ? <small>Баланс после отправки · {receiptBalance} б.</small>
+                  : wallet && <small>Текущий баланс · {wallet.balance} б.</small>}
                 {event.myPrediction.shortCode && (
                   <small>Код подтверждения · {event.myPrediction.shortCode}</small>
                 )}
               </div>
             ) : canPredict ? (
               <fieldset className="prediction-form panel-note" disabled={isSubmitting || needsLogin || !wallet}>
+                <button type="button" className="button button-secondary"
+                  aria-expanded={argumentOpen} aria-controls="prediction-argument"
+                  onClick={() => setArgumentOpen(open => !open)}>
+                  {argumentOpen ? 'Свернуть аргумент' : thesis.trim() ? 'Показать аргумент' : 'Добавить аргумент'}
+                </button>
+                <div id="prediction-argument" hidden={!argumentOpen}>
+                  <label htmlFor="prediction-thesis">Пояснение (необязательно, до 500 символов)</label>
+                  <textarea id="prediction-thesis" value={thesis} maxLength={500}
+                    onChange={change => setThesis(change.target.value)} />
+                </div>
+                <small>На следующем шаге можно проверить и изменить прогноз.</small>
                 <label htmlFor="prediction-stake">Ставка, игровые баллы</label>
                 <div className="prediction-controls">
                   <input
@@ -273,6 +391,9 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
             )}
             {submissionError && <p className="prediction-error" role="alert">{submissionError}</p>}
           </form>
+          )}
+          {review && !event.myPrediction && (pending || isOpen) && submissionError &&
+            <p className="prediction-error" role="alert">{submissionError}</p>}
         </section>
 
         <aside className="details-sidebar">
