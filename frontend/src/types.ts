@@ -23,6 +23,7 @@ export interface Outcome {
 }
 
 export interface UserPredictionSummary {
+  thesisText?: string | null
   id: string
   shortCode: string
   proofUrl: string
