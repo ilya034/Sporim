@@ -1,4 +1,6 @@
+using Sporim.Domain.Events.ValueObjects;
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
 
 namespace Sporim.Domain.Events;
 

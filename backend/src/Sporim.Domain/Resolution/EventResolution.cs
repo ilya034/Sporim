@@ -1,4 +1,8 @@
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
+using Sporim.Domain.Resolution.DomainEvents;
+using Sporim.Domain.Resolution.ValueObjects;
 
 namespace Sporim.Domain.Resolution;
 
@@ -38,19 +42,24 @@ public sealed class EventResolution : AggregateRoot<ResolutionId>
         DateTimeOffset utcNow,
         ResolutionId? id = null)
     {
+        ArgumentNullException.ThrowIfNull(factSummary);
+
         if (eventId.IsEmpty)
         {
-            return Result<EventResolution>.Failure(DomainError.Validation("eventId", "Идентификатор события не может быть пустым."));
+            return Result<EventResolution>.Failure(DomainError.Validation("eventId",
+                "Идентификатор события не может быть пустым."));
         }
 
         if (winningOutcomeId.IsEmpty)
         {
-            return Result<EventResolution>.Failure(DomainError.Validation("winningOutcomeId", "Идентификатор победного исхода не может быть пустым."));
+            return Result<EventResolution>.Failure(DomainError.Validation("winningOutcomeId",
+                "Идентификатор победного исхода не может быть пустым."));
         }
 
         if (resolvedBy.IsEmpty)
         {
-            return Result<EventResolution>.Failure(DomainError.Validation("resolvedBy", "Идентификатор модератора не может быть пустым."));
+            return Result<EventResolution>.Failure(DomainError.Validation("resolvedBy",
+                "Идентификатор модератора не может быть пустым."));
         }
 
         var resolutionId = id is { IsEmpty: false } ? id.Value : ResolutionId.New();

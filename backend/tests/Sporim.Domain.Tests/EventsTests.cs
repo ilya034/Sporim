@@ -1,5 +1,10 @@
 using Sporim.Domain.Events;
+using Sporim.Domain.Events.DomainEvents;
+using Sporim.Domain.Events.Enums;
+using Sporim.Domain.Events.ValueObjects;
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
 using Xunit;
 
 namespace Sporim.Domain.Tests;

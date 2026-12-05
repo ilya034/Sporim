@@ -1,10 +1,14 @@
-using Sporim.Domain.IdentityWallet;
+using Sporim.Domain.IdentityWallet.ValueObjects;
+using Sporim.Domain.Predictions.DomainEvents;
+using Sporim.Domain.Predictions.ValueObjects;
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
 
 namespace Sporim.Domain.Predictions;
 
 /// <summary>
-/// Строго неизменяемый агрегат прогноза (соответствует REVOKE UPDATE, DELETE ON predictions в PostgreSQL).
+///     Строго неизменяемый агрегат прогноза (соответствует REVOKE UPDATE, DELETE ON predictions в PostgreSQL).
 /// </summary>
 public sealed class Prediction : AggregateRoot<PredictionId>
 {
@@ -54,24 +58,43 @@ public sealed class Prediction : AggregateRoot<PredictionId>
         IdempotencyKey idempotencyKey,
         DateTimeOffset utcNow)
     {
+        ArgumentNullException.ThrowIfNull(shortCode);
+
         if (id.IsEmpty)
         {
-            return Result<Prediction>.Failure(DomainError.Validation("predictionId", "Идентификатор прогноза не может быть пустым."));
+            return Result<Prediction>.Failure(DomainError.Validation("predictionId",
+                "Идентификатор прогноза не может быть пустым."));
         }
 
         if (userId.IsEmpty)
         {
-            return Result<Prediction>.Failure(DomainError.Validation("userId", "Идентификатор пользователя не может быть пустым."));
+            return Result<Prediction>.Failure(DomainError.Validation("userId",
+                "Идентификатор пользователя не может быть пустым."));
         }
 
         if (eventId.IsEmpty)
         {
-            return Result<Prediction>.Failure(DomainError.Validation("eventId", "Идентификатор события не может быть пустым."));
+            return Result<Prediction>.Failure(DomainError.Validation("eventId",
+                "Идентификатор события не может быть пустым."));
         }
 
         if (outcomeId.IsEmpty)
         {
-            return Result<Prediction>.Failure(DomainError.Validation("outcomeId", "Идентификатор исхода не может быть пустым."));
+            return Result<Prediction>.Failure(DomainError.Validation("outcomeId",
+                "Идентификатор исхода не может быть пустым."));
+        }
+
+        if (idempotencyKey.IsEmpty)
+        {
+            return Result<Prediction>.Failure(DomainError.Validation("idempotencyKey",
+                "Заголовок Idempotency-Key должен содержать непустой UUID."));
+        }
+
+        if (estimatedProbability.HasValue && !estimatedProbability.Value.IsValid)
+        {
+            return Result<Prediction>.Failure(DomainError.Validation(
+                "estimatedProbability",
+                $"Оценка вероятности должна быть в диапазоне от {ValueObjects.EstimatedProbability.MinValue} до {ValueObjects.EstimatedProbability.MaxValue}."));
         }
 
         var prediction = new Prediction(

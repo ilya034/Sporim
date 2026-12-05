@@ -1,8 +1,19 @@
 using Sporim.Domain.Events;
+using Sporim.Domain.Events.Enums;
+using Sporim.Domain.Events.ValueObjects;
 using Sporim.Domain.IdentityWallet;
+using Sporim.Domain.IdentityWallet.Enums;
+using Sporim.Domain.IdentityWallet.ValueObjects;
 using Sporim.Domain.Predictions;
+using Sporim.Domain.Predictions.ValueObjects;
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
 using Sporim.Domain.Resolution;
+using Sporim.Domain.Resolution.DomainEvents;
+using Sporim.Domain.Resolution.Policies;
+using Sporim.Domain.Resolution.Services;
+using Sporim.Domain.Resolution.ValueObjects;
 using Xunit;
 
 namespace Sporim.Domain.Tests;
@@ -166,6 +177,15 @@ public sealed class ResolutionAndPayoutTests
         Assert.Equal(winPred.Id, onlyNew.PredictionId);
         Assert.True(onlyNew.IsWin);
         Assert.Equal(500, onlyNew.PayoutAmount.Value);
+
+        var duplicateSettlement = settlementService.SettleEvent(
+            resolved.Value.Resolution,
+            [winPred, winPred],
+            new ParimutuelPoolPayoutPolicy(),
+            Now.AddDays(2).AddMinutes(6));
+
+        Assert.True(duplicateSettlement.IsFailure);
+        Assert.Equal(DomainErrorCode.ValidationError, duplicateSettlement.Error?.Code);
     }
 
     private static Prediction CreatePrediction(

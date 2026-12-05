@@ -1,4 +1,9 @@
+using Sporim.Domain.Events.DomainEvents;
+using Sporim.Domain.Events.Enums;
+using Sporim.Domain.Events.ValueObjects;
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
 
 namespace Sporim.Domain.Events;
 
@@ -31,7 +36,7 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
         ResolutionRules = resolutionRules;
         Status = status;
         Schedule = schedule;
-        CreatedAtUtc = createdAtUtc;
+        CreatedAtUtc = createdAtUtc.ToUniversalTime();
         ModeratorComment = moderatorComment;
         _outcomes.AddRange(outcomes.OrderBy(o => o.SortOrder));
     }
@@ -58,8 +63,9 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
         string resolutionRules,
         EventSchedule schedule,
         IReadOnlyCollection<OutcomeDraft> outcomes,
-        DateTimeOffset utcNow) =>
-        CreateInternal(
+        DateTimeOffset utcNow)
+    {
+        return CreateInternal(
             id,
             slug,
             creatorId,
@@ -71,6 +77,7 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
             schedule,
             outcomes,
             utcNow);
+    }
 
     public static Result<PredictionEvent> SubmitUgcProposal(
         EventId id,
@@ -82,8 +89,9 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
         string resolutionRules,
         EventSchedule schedule,
         IReadOnlyCollection<OutcomeDraft> outcomes,
-        DateTimeOffset utcNow) =>
-        CreateInternal(
+        DateTimeOffset utcNow)
+    {
+        return CreateInternal(
             id,
             slug,
             creatorId,
@@ -95,6 +103,7 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
             schedule,
             outcomes,
             utcNow);
+    }
 
     private static Result<PredictionEvent> CreateInternal(
         EventId id,
@@ -109,14 +118,26 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
         IReadOnlyCollection<OutcomeDraft> outcomes,
         DateTimeOffset utcNow)
     {
+        ArgumentNullException.ThrowIfNull(slug);
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(schedule);
+
         if (id.IsEmpty)
         {
-            return Result<PredictionEvent>.Failure(DomainError.Validation("eventId", "Идентификатор события не может быть пустым."));
+            return Result<PredictionEvent>.Failure(DomainError.Validation("eventId",
+                "Идентификатор события не может быть пустым."));
         }
 
         if (creatorId.IsEmpty)
         {
-            return Result<PredictionEvent>.Failure(DomainError.Validation("creatorId", "Идентификатор автора события не может быть пустым."));
+            return Result<PredictionEvent>.Failure(DomainError.Validation("creatorId",
+                "Идентификатор автора события не может быть пустым."));
+        }
+
+        if (!Enum.IsDefined(category))
+        {
+            return Result<PredictionEvent>.Failure(DomainError.Validation("category",
+                "Указана неизвестная категория события."));
         }
 
         var textValidation = ValidateTexts(description, resolutionRules);
@@ -145,19 +166,27 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
             utcNow));
     }
 
-    public EventStatus GetEffectiveStatus(DateTimeOffset utcNow) =>
-        Status == EventStatus.Open && utcNow >= Schedule.AcceptUntilUtc
+    public EventStatus GetEffectiveStatus(DateTimeOffset utcNow)
+    {
+        return Status == EventStatus.Open && utcNow >= Schedule.AcceptUntilUtc
             ? EventStatus.AwaitingResult
             : Status;
+    }
 
-    public bool CanAcceptPredictions(DateTimeOffset utcNow) =>
-        GetEffectiveStatus(utcNow) == EventStatus.Open;
+    public bool CanAcceptPredictions(DateTimeOffset utcNow)
+    {
+        return GetEffectiveStatus(utcNow) == EventStatus.Open;
+    }
 
-    public bool HasOutcome(OutcomeId outcomeId) =>
-        _outcomes.Any(o => o.Id == outcomeId);
+    public bool HasOutcome(OutcomeId outcomeId)
+    {
+        return _outcomes.Any(o => o.Id == outcomeId);
+    }
 
-    public EventOutcome? FindOutcome(OutcomeId outcomeId) =>
-        _outcomes.FirstOrDefault(o => o.Id == outcomeId);
+    public EventOutcome? FindOutcome(OutcomeId outcomeId)
+    {
+        return _outcomes.FirstOrDefault(o => o.Id == outcomeId);
+    }
 
     public Result UpdateDraft(
         EventTitle title,
@@ -168,10 +197,18 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
         IReadOnlyCollection<OutcomeDraft>? outcomes = null,
         EventSlug? slug = null)
     {
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(schedule);
+
         if (Status is not (EventStatus.Draft or EventStatus.OnModeration))
         {
             return Result.Failure(DomainError.InvalidDraftState(
                 "Невозможно изменить уже опубликованное, отклонённое или завершённое событие."));
+        }
+
+        if (!Enum.IsDefined(category))
+        {
+            return Result.Failure(DomainError.Validation("category", "Указана неизвестная категория события."));
         }
 
         var textValidation = ValidateTexts(description, resolutionRules);
@@ -235,7 +272,7 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
         }
 
         Status = EventStatus.Open;
-        RaiseDomainEvent(new EventPublishedDomainEvent(Id, Schedule.AcceptUntilUtc, utcNow));
+        RaiseDomainEvent(new EventPublishedDomainEvent(Id, Schedule.AcceptUntilUtc, utcNow.ToUniversalTime()));
         return Result.Success();
     }
 
@@ -256,7 +293,7 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
 
         ModeratorComment = moderatorComment.Trim();
         Status = EventStatus.Rejected;
-        RaiseDomainEvent(new EventRejectedDomainEvent(Id, ModeratorComment, utcNow));
+        RaiseDomainEvent(new EventRejectedDomainEvent(Id, ModeratorComment, utcNow.ToUniversalTime()));
         return Result.Success();
     }
 
@@ -281,7 +318,7 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
         }
 
         Status = EventStatus.AwaitingResult;
-        RaiseDomainEvent(new EventAcceptanceClosedDomainEvent(Id, utcNow));
+        RaiseDomainEvent(new EventAcceptanceClosedDomainEvent(Id, utcNow.ToUniversalTime()));
         return Result.Success();
     }
 
@@ -332,7 +369,7 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
 
         ModeratorComment = reason.Trim();
         Status = EventStatus.Canceled;
-        RaiseDomainEvent(new EventCanceledDomainEvent(Id, ModeratorComment, utcNow));
+        RaiseDomainEvent(new EventCanceledDomainEvent(Id, ModeratorComment, utcNow.ToUniversalTime()));
         return Result.Success();
     }
 
@@ -367,6 +404,13 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
         var distinctCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var draft in drafts)
         {
+            if (draft is null)
+            {
+                return Result<List<EventOutcome>>.Failure(DomainError.Validation(
+                    "outcomes",
+                    "Список исходов не может содержать пустые элементы."));
+            }
+
             if (!distinctCodes.Add(draft.Code.Value))
             {
                 return Result<List<EventOutcome>>.Failure(DomainError.Validation(

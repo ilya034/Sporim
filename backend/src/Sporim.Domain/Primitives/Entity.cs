@@ -25,12 +25,23 @@ public abstract class Entity<TId> : IEquatable<Entity<TId>>
         return GetType() == other.GetType() && EqualityComparer<TId>.Default.Equals(Id, other.Id);
     }
 
-    public override bool Equals(object? obj) => obj is Entity<TId> other && Equals(other);
+    public override bool Equals(object? obj)
+    {
+        return obj is Entity<TId> other && Equals(other);
+    }
 
-    public override int GetHashCode() => HashCode.Combine(GetType(), Id);
+    public override int GetHashCode()
+    {
+        return HashCode.Combine(GetType(), Id);
+    }
 
-    public static bool operator ==(Entity<TId>? left, Entity<TId>? right) =>
-        EqualityComparer<Entity<TId>>.Default.Equals(left, right);
+    public static bool operator ==(Entity<TId>? left, Entity<TId>? right)
+    {
+        return EqualityComparer<Entity<TId>>.Default.Equals(left, right);
+    }
 
-    public static bool operator !=(Entity<TId>? left, Entity<TId>? right) => !(left == right);
+    public static bool operator !=(Entity<TId>? left, Entity<TId>? right)
+    {
+        return !(left == right);
+    }
 }

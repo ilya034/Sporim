@@ -1,6 +1,9 @@
 using Sporim.Domain.Events;
 using Sporim.Domain.IdentityWallet;
-using Sporim.Domain.Primitives;
+using Sporim.Domain.IdentityWallet.ValueObjects;
+using Sporim.Domain.Predictions.ValueObjects;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
 
 namespace Sporim.Domain.Predictions;
 
@@ -20,6 +23,7 @@ public sealed class PredictionPlacementService
     {
         ArgumentNullException.ThrowIfNull(predictionEvent);
         ArgumentNullException.ThrowIfNull(wallet);
+        ArgumentNullException.ThrowIfNull(shortCode);
 
         if (!predictionEvent.CanAcceptPredictions(utcNow))
         {
@@ -35,13 +39,7 @@ public sealed class PredictionPlacementService
 
         var id = predictionId is { IsEmpty: false } ? predictionId.Value : PredictionId.New();
 
-        var debitResult = wallet.DebitForPrediction(stake, id, predictionEvent.Title.Value, utcNow);
-        if (debitResult.IsFailure)
-        {
-            return Result<Prediction>.Failure(debitResult.Error!);
-        }
-
-        return Prediction.Create(
+        var predictionResult = Prediction.Create(
             id,
             shortCode,
             wallet.UserId,
@@ -52,5 +50,18 @@ public sealed class PredictionPlacementService
             thesis,
             idempotencyKey,
             utcNow);
+
+        if (predictionResult.IsFailure)
+        {
+            return predictionResult;
+        }
+
+        var debitResult = wallet.DebitForPrediction(stake, id, predictionEvent.Title.Value, utcNow);
+        if (debitResult.IsFailure)
+        {
+            return Result<Prediction>.Failure(debitResult.Error!);
+        }
+
+        return predictionResult;
     }
 }

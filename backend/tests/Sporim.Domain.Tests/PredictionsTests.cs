@@ -1,7 +1,14 @@
 using Sporim.Domain.Events;
+using Sporim.Domain.Events.Enums;
+using Sporim.Domain.Events.ValueObjects;
 using Sporim.Domain.IdentityWallet;
+using Sporim.Domain.IdentityWallet.ValueObjects;
 using Sporim.Domain.Predictions;
+using Sporim.Domain.Predictions.DomainEvents;
+using Sporim.Domain.Predictions.ValueObjects;
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
 using Xunit;
 
 namespace Sporim.Domain.Tests;
@@ -104,6 +111,48 @@ public sealed class PredictionsTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(DomainErrorCode.ValidationError, result.Error?.Code);
+        Assert.Equal(1000, wallet.Balance.Value);
+        Assert.Empty(wallet.RecordedEntries);
+    }
+
+    [Fact]
+    public void PlacePrediction_WithDefaultIdempotencyKeyOrProbability_FailsWithoutMutatingWallet()
+    {
+        var ev = CreateOpenEvent();
+        var wallet = Wallet.CreateWithWelcomeBonus(UserId.New(), Now, Points.FromTrusted(1000)).Value;
+        wallet.ClearRecordedEntries();
+
+        var service = new PredictionPlacementService();
+
+        var emptyKeyResult = service.PlacePrediction(
+            ev,
+            wallet,
+            ev.Outcomes[0].Id,
+            Points.FromTrusted(250),
+            estimatedProbability: null,
+            thesis: null,
+            default(IdempotencyKey),
+            ShortCode.Create("a1b2c3d4").Value,
+            Now.AddMinutes(5));
+
+        Assert.True(emptyKeyResult.IsFailure);
+        Assert.Equal(DomainErrorCode.ValidationError, emptyKeyResult.Error?.Code);
+        Assert.Equal(1000, wallet.Balance.Value);
+        Assert.Empty(wallet.RecordedEntries);
+
+        var invalidProbResult = service.PlacePrediction(
+            ev,
+            wallet,
+            ev.Outcomes[0].Id,
+            Points.FromTrusted(250),
+            estimatedProbability: default(EstimatedProbability),
+            thesis: null,
+            IdempotencyKey.New(),
+            ShortCode.Create("a1b2c3d5").Value,
+            Now.AddMinutes(5));
+
+        Assert.True(invalidProbResult.IsFailure);
+        Assert.Equal(DomainErrorCode.ValidationError, invalidProbResult.Error?.Code);
         Assert.Equal(1000, wallet.Balance.Value);
         Assert.Empty(wallet.RecordedEntries);
     }

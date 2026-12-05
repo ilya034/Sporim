@@ -1,4 +1,6 @@
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
 
 namespace Sporim.Domain.Events;
 
@@ -13,7 +15,7 @@ public sealed class FavoriteEvent : AggregateRoot<FavoriteEventId>
     {
         UserId = userId;
         EventId = eventId;
-        CreatedAtUtc = createdAtUtc;
+        CreatedAtUtc = createdAtUtc.ToUniversalTime();
     }
 
     public UserId UserId { get; }
@@ -28,12 +30,14 @@ public sealed class FavoriteEvent : AggregateRoot<FavoriteEventId>
     {
         if (userId.IsEmpty)
         {
-            return Result<FavoriteEvent>.Failure(DomainError.Validation("userId", "Идентификатор пользователя не может быть пустым."));
+            return Result<FavoriteEvent>.Failure(DomainError.Validation("userId",
+                "Идентификатор пользователя не может быть пустым."));
         }
 
         if (eventId.IsEmpty)
         {
-            return Result<FavoriteEvent>.Failure(DomainError.Validation("eventId", "Идентификатор события не может быть пустым."));
+            return Result<FavoriteEvent>.Failure(DomainError.Validation("eventId",
+                "Идентификатор события не может быть пустым."));
         }
 
         return Result<FavoriteEvent>.Success(new FavoriteEvent(

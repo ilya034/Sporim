@@ -1,4 +1,6 @@
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
 
 namespace Sporim.Domain.Resolution;
 
@@ -40,17 +42,25 @@ public sealed class AuditLog : Entity<AuditLogId>
     {
         if (actorId.IsEmpty)
         {
-            return Result<AuditLog>.Failure(DomainError.Validation("actorId", "Идентификатор актора аудита не может быть пустым."));
+            return Result<AuditLog>.Failure(DomainError.Validation("actorId",
+                "Идентификатор актора аудита не может быть пустым."));
+        }
+
+        if (!Enum.IsDefined(action))
+        {
+            return Result<AuditLog>.Failure(DomainError.Validation("action", "Указано неизвестное действие аудита."));
         }
 
         if (string.IsNullOrWhiteSpace(targetType))
         {
-            return Result<AuditLog>.Failure(DomainError.Validation("targetType", "Тип целевого объекта аудита обязателен."));
+            return Result<AuditLog>.Failure(DomainError.Validation("targetType",
+                "Тип целевого объекта аудита обязателен."));
         }
 
         if (targetId == Guid.Empty)
         {
-            return Result<AuditLog>.Failure(DomainError.Validation("targetId", "Идентификатор целевого объекта аудита не может быть пустым."));
+            return Result<AuditLog>.Failure(DomainError.Validation("targetId",
+                "Идентификатор целевого объекта аудита не может быть пустым."));
         }
 
         var normalizedJson = string.IsNullOrWhiteSpace(detailsJson) ? "{}" : detailsJson.Trim();

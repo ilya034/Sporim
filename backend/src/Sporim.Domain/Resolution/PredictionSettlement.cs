@@ -1,10 +1,12 @@
-using Sporim.Domain.IdentityWallet;
+using Sporim.Domain.IdentityWallet.ValueObjects;
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
 
 namespace Sporim.Domain.Resolution;
 
 /// <summary>
-/// Append-only запись результата расчёта конкретного прогноза (вынесена из predictions для 100% неизменяемости).
+///     Append-only запись результата расчёта конкретного прогноза (вынесена из predictions для 100% неизменяемости).
 /// </summary>
 public sealed class PredictionSettlement : Entity<PredictionId>
 {
@@ -41,22 +43,26 @@ public sealed class PredictionSettlement : Entity<PredictionId>
     {
         if (predictionId.IsEmpty)
         {
-            return Result<PredictionSettlement>.Failure(DomainError.Validation("predictionId", "Идентификатор прогноза не может быть пустым."));
+            return Result<PredictionSettlement>.Failure(DomainError.Validation("predictionId",
+                "Идентификатор прогноза не может быть пустым."));
         }
 
         if (eventId.IsEmpty)
         {
-            return Result<PredictionSettlement>.Failure(DomainError.Validation("eventId", "Идентификатор события не может быть пустым."));
+            return Result<PredictionSettlement>.Failure(DomainError.Validation("eventId",
+                "Идентификатор события не может быть пустым."));
         }
 
         if (userId.IsEmpty)
         {
-            return Result<PredictionSettlement>.Failure(DomainError.Validation("userId", "Идентификатор пользователя не может быть пустым."));
+            return Result<PredictionSettlement>.Failure(DomainError.Validation("userId",
+                "Идентификатор пользователя не может быть пустым."));
         }
 
         if (!isWin && !payoutAmount.IsZero)
         {
-            return Result<PredictionSettlement>.Failure(DomainError.Validation("payoutAmount", "Проигравший прогноз не может иметь ненулевую выплату."));
+            return Result<PredictionSettlement>.Failure(DomainError.Validation("payoutAmount",
+                "Проигравший прогноз не может иметь ненулевую выплату."));
         }
 
         return Result<PredictionSettlement>.Success(new PredictionSettlement(

@@ -1,4 +1,8 @@
+using Sporim.Domain.IdentityWallet.Enums;
+using Sporim.Domain.IdentityWallet.ValueObjects;
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
 
 namespace Sporim.Domain.IdentityWallet;
 
@@ -12,7 +16,7 @@ public sealed class Wallet : AggregateRoot<UserId>
         : base(userId)
     {
         Balance = balance;
-        UpdatedAtUtc = updatedAtUtc;
+        UpdatedAtUtc = updatedAtUtc.ToUniversalTime();
     }
 
     public UserId UserId => Id;
@@ -28,22 +32,28 @@ public sealed class Wallet : AggregateRoot<UserId>
     {
         if (userId.IsEmpty)
         {
-            return Result<Wallet>.Failure(DomainError.Validation("userId", "Идентификатор пользователя не может быть пустым."));
+            return Result<Wallet>.Failure(DomainError.Validation("userId",
+                "Идентификатор пользователя не может быть пустым."));
         }
 
+        var normalizedNow = utcNow.ToUniversalTime();
         var bonus = welcomeBonus ?? Points.FromTrusted(DefaultWelcomeBonus);
-        var wallet = new Wallet(userId, bonus, utcNow);
+        var wallet = new Wallet(userId, bonus, normalizedNow);
 
         if (!bonus.IsZero)
         {
+            var entryDescription = string.IsNullOrWhiteSpace(description)
+                ? "Стартовый бонус при регистрации в «СПОРИМ»"
+                : description;
+
             wallet._recordedEntries.Add(new LedgerEntry(
                 LedgerEntryId.New(),
                 userId,
                 PointsDelta.Credit(bonus),
                 LedgerReason.WelcomeBonus,
                 LedgerReference.ForSystem(userId),
-                description,
-                utcNow));
+                entryDescription,
+                normalizedNow));
         }
 
         return Result<Wallet>.Success(wallet);
@@ -67,7 +77,8 @@ public sealed class Wallet : AggregateRoot<UserId>
     {
         if (predictionId.IsEmpty)
         {
-            return Result.Failure(DomainError.Validation("predictionId", "Идентификатор прогноза не может быть пустым."));
+            return Result.Failure(
+                DomainError.Validation("predictionId", "Идентификатор прогноза не может быть пустым."));
         }
 
         if (stake.IsZero)
@@ -81,16 +92,21 @@ public sealed class Wallet : AggregateRoot<UserId>
             return Result.Failure(updatedBalanceResult.Error!);
         }
 
+        var normalizedNow = utcNow.ToUniversalTime();
+        var description = string.IsNullOrWhiteSpace(eventTitle)
+            ? "Прогноз на событие"
+            : $"Прогноз на событие: {eventTitle.Trim()}";
+
         Balance = updatedBalanceResult.Value;
-        UpdatedAtUtc = utcNow;
+        UpdatedAtUtc = normalizedNow;
         _recordedEntries.Add(new LedgerEntry(
             LedgerEntryId.New(),
             UserId,
             PointsDelta.Debit(stake),
             LedgerReason.PredictionStake,
             LedgerReference.ForPrediction(predictionId),
-            $"Прогноз на событие: {eventTitle}",
-            utcNow));
+            description,
+            normalizedNow));
 
         return Result.Success();
     }
@@ -111,16 +127,21 @@ public sealed class Wallet : AggregateRoot<UserId>
             return Result.Success();
         }
 
+        var normalizedNow = utcNow.ToUniversalTime();
+        var description = string.IsNullOrWhiteSpace(eventTitle)
+            ? "Выплата за точный прогноз"
+            : $"Выплата за точный прогноз: {eventTitle.Trim()}";
+
         Balance = Balance.Add(payout);
-        UpdatedAtUtc = utcNow;
+        UpdatedAtUtc = normalizedNow;
         _recordedEntries.Add(new LedgerEntry(
             LedgerEntryId.New(),
             UserId,
             PointsDelta.Credit(payout),
             LedgerReason.PredictionPayout,
             LedgerReference.ForEvent(eventId),
-            $"Выплата за точный прогноз: {eventTitle}",
-            utcNow));
+            description,
+            normalizedNow));
 
         return Result.Success();
     }
@@ -141,19 +162,27 @@ public sealed class Wallet : AggregateRoot<UserId>
             return Result.Success();
         }
 
+        var normalizedNow = utcNow.ToUniversalTime();
+        var description = string.IsNullOrWhiteSpace(eventTitle)
+            ? "Возврат ставки по отменённому событию"
+            : $"Возврат ставки по отменённому событию: {eventTitle.Trim()}";
+
         Balance = Balance.Add(refundAmount);
-        UpdatedAtUtc = utcNow;
+        UpdatedAtUtc = normalizedNow;
         _recordedEntries.Add(new LedgerEntry(
             LedgerEntryId.New(),
             UserId,
             PointsDelta.Credit(refundAmount),
             LedgerReason.Refund,
             LedgerReference.ForEvent(eventId),
-            $"Возврат ставки по отменённому событию: {eventTitle}",
-            utcNow));
+            description,
+            normalizedNow));
 
         return Result.Success();
     }
 
-    public void ClearRecordedEntries() => _recordedEntries.Clear();
+    public void ClearRecordedEntries()
+    {
+        _recordedEntries.Clear();
+    }
 }

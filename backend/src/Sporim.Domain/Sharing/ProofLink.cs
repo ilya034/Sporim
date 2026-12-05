@@ -1,4 +1,4 @@
-using Sporim.Domain.Predictions;
+using ShortCode = Sporim.Domain.Predictions.ValueObjects.ShortCode;
 
 namespace Sporim.Domain.Sharing;
 
@@ -22,13 +22,17 @@ public sealed record ProofLink
     public Uri ToAbsoluteUri(Uri publicBaseUri)
     {
         ArgumentNullException.ThrowIfNull(publicBaseUri);
-        if (!publicBaseUri.IsAbsoluteUri)
+        if (!publicBaseUri.IsAbsoluteUri ||
+            (publicBaseUri.Scheme != Uri.UriSchemeHttp && publicBaseUri.Scheme != Uri.UriSchemeHttps))
         {
-            throw new ArgumentException("Базовый URL должен быть абсолютным.", nameof(publicBaseUri));
+            throw new ArgumentException("Базовый URL должен быть абсолютным HTTP/HTTPS URL.", nameof(publicBaseUri));
         }
 
         return new Uri(publicBaseUri, RelativePath);
     }
 
-    public override string ToString() => RelativePath;
+    public override string ToString()
+    {
+        return RelativePath;
+    }
 }

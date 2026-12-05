@@ -1,6 +1,11 @@
 using Sporim.Domain.Analytics;
+using Sporim.Domain.Analytics.Policies;
+using Sporim.Domain.Analytics.ValueObjects;
 using Sporim.Domain.Predictions;
+using Sporim.Domain.Predictions.ValueObjects;
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
 using Sporim.Domain.Sharing;
 using Xunit;
 
@@ -87,5 +92,22 @@ public sealed class AnalyticsAndSharingTests
         Assert.True(failResult.IsSuccess);
         Assert.Equal(MediaRenderStatus.Failed, media.Status);
         Assert.Equal("S3 timeout", media.FailureReason);
+    }
+
+    [Fact]
+    public void UserStats_Recalculate_RejectsDuplicatePredictionSamples()
+    {
+        var stats = UserStats.CreateInitial(UserId.New(), Now).Value;
+        var duplicateId = PredictionId.New();
+        var samples = new[]
+        {
+            new SettledPredictionSample(duplicateId, true, EstimatedProbability.Create(80).Value, Now.AddDays(1)),
+            new SettledPredictionSample(duplicateId, false, EstimatedProbability.Create(60).Value, Now.AddDays(2))
+        };
+
+        var result = stats.Recalculate(totalPredictions: 2, samples, new DefaultRankPolicy(), Now.AddDays(3));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(DomainErrorCode.ValidationError, result.Error?.Code);
     }
 }

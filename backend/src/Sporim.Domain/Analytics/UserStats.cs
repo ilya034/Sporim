@@ -1,5 +1,9 @@
-using Sporim.Domain.Predictions;
+using Sporim.Domain.Analytics.Policies;
+using Sporim.Domain.Analytics.ValueObjects;
+using Sporim.Domain.Predictions.ValueObjects;
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
 
 namespace Sporim.Domain.Analytics;
 
@@ -41,16 +45,17 @@ public sealed class UserStats : AggregateRoot<UserId>
     {
         if (userId.IsEmpty)
         {
-            return Result<UserStats>.Failure(DomainError.Validation("userId", "Идентификатор пользователя не может быть пустым."));
+            return Result<UserStats>.Failure(DomainError.Validation("userId",
+                "Идентификатор пользователя не может быть пустым."));
         }
 
         return Result<UserStats>.Success(new UserStats(
             userId,
-            totalPredictions: 0,
-            resolvedPredictions: 0,
-            winsCount: 0,
+            0,
+            0,
+            0,
             WinRate.Zero,
-            brierScore: null,
+            null,
             WinStreak.Zero,
             PlayerRank.Novice,
             utcNow));
@@ -76,6 +81,38 @@ public sealed class UserStats : AggregateRoot<UserId>
             return Result.Failure(DomainError.Validation(
                 "totalPredictions",
                 "Общее число прогнозов не может быть меньше числа рассчитанных прогнозов."));
+        }
+
+        var seenIds = new HashSet<PredictionId>(resolvedSamples.Count);
+        foreach (var sample in resolvedSamples)
+        {
+            if (sample is null)
+            {
+                return Result.Failure(DomainError.Validation(
+                    "resolvedSamples",
+                    "Список рассчитанных прогнозов не может содержать пустые элементы."));
+            }
+
+            if (sample.PredictionId.IsEmpty)
+            {
+                return Result.Failure(DomainError.Validation(
+                    "predictionId",
+                    "Идентификатор прогноза в выборке статистики не может быть пустым."));
+            }
+
+            if (!seenIds.Add(sample.PredictionId))
+            {
+                return Result.Failure(DomainError.Validation(
+                    "resolvedSamples",
+                    $"Прогноз {sample.PredictionId} дублируется в выборке статистики."));
+            }
+
+            if (sample.EstimatedProbability.HasValue && !sample.EstimatedProbability.Value.IsValid)
+            {
+                return Result.Failure(DomainError.Validation(
+                    "estimatedProbability",
+                    $"Оценка вероятности должна быть в диапазоне от {EstimatedProbability.MinValue} до {EstimatedProbability.MaxValue}."));
+            }
         }
 
         var orderedSamples = resolvedSamples
@@ -112,7 +149,7 @@ public sealed class UserStats : AggregateRoot<UserId>
         ResolvedPredictions = orderedSamples.Count;
         WinsCount = winsCount;
         WinRate = winRateResult.Value;
-        BrierScore = Analytics.BrierScore.Calculate(brierInputs);
+        BrierScore = ValueObjects.BrierScore.Calculate(brierInputs);
         Streak = streak;
         Rank = rankPolicy.Evaluate(ResolvedPredictions, WinRate);
         UpdatedAtUtc = utcNow.ToUniversalTime();

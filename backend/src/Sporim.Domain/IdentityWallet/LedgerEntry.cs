@@ -1,4 +1,7 @@
+using Sporim.Domain.IdentityWallet.Enums;
+using Sporim.Domain.IdentityWallet.ValueObjects;
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
 
 namespace Sporim.Domain.IdentityWallet;
 
@@ -21,7 +24,7 @@ public sealed class LedgerEntry : Entity<LedgerEntryId>
         Reason = reason;
         Reference = reference;
         Description = NormalizeDescription(description);
-        CreatedAtUtc = createdAtUtc;
+        CreatedAtUtc = createdAtUtc.ToUniversalTime();
     }
 
     public UserId UserId { get; }
@@ -31,8 +34,13 @@ public sealed class LedgerEntry : Entity<LedgerEntryId>
     public string Description { get; }
     public DateTimeOffset CreatedAtUtc { get; }
 
-    private static string NormalizeDescription(string description)
+    private static string NormalizeDescription(string? description)
     {
+        if (string.IsNullOrWhiteSpace(description))
+        {
+            return string.Empty;
+        }
+
         var trimmed = description.Trim();
         return trimmed.Length <= MaxDescriptionLength
             ? trimmed

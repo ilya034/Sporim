@@ -1,5 +1,10 @@
 using Sporim.Domain.IdentityWallet;
+using Sporim.Domain.IdentityWallet.DomainEvents;
+using Sporim.Domain.IdentityWallet.Enums;
+using Sporim.Domain.IdentityWallet.ValueObjects;
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
 using Xunit;
 
 namespace Sporim.Domain.Tests;
@@ -121,5 +126,30 @@ public sealed class IdentityWalletTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(DomainErrorCode.ValidationError, result.Error?.Code);
+    }
+
+    [Fact]
+    public void EmailAddress_RejectsDomainWithoutDotAndLocalTimestampsNormalizeToUtc()
+    {
+        Assert.True(EmailAddress.Create("a.b@localhost").IsFailure);
+        Assert.True(EmailAddress.Create("user@.example.com").IsFailure);
+        Assert.True(EmailAddress.Create("user@example..com").IsFailure);
+        Assert.True(EmailAddress.Create("a.b@sporim.ru").IsSuccess);
+
+        var localTime = new DateTimeOffset(2026, 12, 5, 15, 0, 0, TimeSpan.FromHours(5));
+        var user = User.RegisterWithEmail(
+            UserId.New(),
+            Username.Create("utc_user").Value,
+            DisplayName.Create("Игрок").Value,
+            EmailAddress.Create("utc@sporim.ru").Value,
+            localTime).Value;
+
+        Assert.Equal(TimeSpan.Zero, user.CreatedAtUtc.Offset);
+        Assert.Equal(TimeSpan.Zero, user.UpdatedAtUtc.Offset);
+        Assert.Equal(TimeSpan.Zero, user.DomainEvents.Single().OccurredAtUtc.Offset);
+
+        var wallet = Wallet.CreateWithWelcomeBonus(user.Id, localTime).Value;
+        Assert.Equal(TimeSpan.Zero, wallet.UpdatedAtUtc.Offset);
+        Assert.Equal(TimeSpan.Zero, wallet.RecordedEntries.Single().CreatedAtUtc.Offset);
     }
 }

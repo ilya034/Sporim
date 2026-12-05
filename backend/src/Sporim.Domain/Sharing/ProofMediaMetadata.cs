@@ -1,11 +1,13 @@
-using Sporim.Domain.Predictions;
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
+using ShortCode = Sporim.Domain.Predictions.ValueObjects.ShortCode;
 
 namespace Sporim.Domain.Sharing;
 
 /// <summary>
-/// Состояние рендеринга OpenGraph-карточки прогноза.
-/// Вынесено из таблицы predictions, чтобы перерендеринг после резолюции не нарушал неизменяемость прогноза.
+///     Состояние рендеринга OpenGraph-карточки прогноза.
+///     Вынесено из таблицы predictions, чтобы перерендеринг после резолюции не нарушал неизменяемость прогноза.
 /// </summary>
 public sealed class ProofMediaMetadata : AggregateRoot<PredictionId>
 {
@@ -41,7 +43,8 @@ public sealed class ProofMediaMetadata : AggregateRoot<PredictionId>
     {
         if (predictionId.IsEmpty)
         {
-            return Result<ProofMediaMetadata>.Failure(DomainError.Validation("predictionId", "Идентификатор прогноза не может быть пустым."));
+            return Result<ProofMediaMetadata>.Failure(DomainError.Validation("predictionId",
+                "Идентификатор прогноза не может быть пустым."));
         }
 
         ArgumentNullException.ThrowIfNull(shortCode);
@@ -49,11 +52,11 @@ public sealed class ProofMediaMetadata : AggregateRoot<PredictionId>
         return Result<ProofMediaMetadata>.Success(new ProofMediaMetadata(
             predictionId,
             shortCode,
-            ogImageUrl: null,
-            renderVersion: 1,
+            null,
+            1,
             MediaRenderStatus.Pending,
-            failureReason: null,
-            renderedAtUtc: null));
+            null,
+            null));
     }
 
     public Result MarkReady(Uri ogImageUrl, DateTimeOffset utcNow)

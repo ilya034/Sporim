@@ -1,4 +1,9 @@
+using Sporim.Domain.IdentityWallet.DomainEvents;
+using Sporim.Domain.IdentityWallet.Enums;
+using Sporim.Domain.IdentityWallet.ValueObjects;
 using Sporim.Domain.Primitives;
+using Sporim.Domain.Primitives.Ids;
+using Sporim.Domain.Primitives.Results;
 
 namespace Sporim.Domain.IdentityWallet;
 
@@ -24,8 +29,8 @@ public sealed class User : AggregateRoot<UserId>
         AvatarUrl = avatarUrl;
         Role = role;
         Notifications = notifications;
-        CreatedAtUtc = createdAtUtc;
-        UpdatedAtUtc = updatedAtUtc;
+        CreatedAtUtc = createdAtUtc.ToUniversalTime();
+        UpdatedAtUtc = updatedAtUtc.ToUniversalTime();
     }
 
     public Username Username { get; private set; }
@@ -33,7 +38,7 @@ public sealed class User : AggregateRoot<UserId>
     public EmailAddress? Email { get; private set; }
     public ExternalAuthIdentity? ExternalAuth { get; private set; }
     public string? AvatarUrl { get; private set; }
-    public UserRole Role { get; private set; }
+    public UserRole Role { get; }
     public NotificationSettings Notifications { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
@@ -47,24 +52,35 @@ public sealed class User : AggregateRoot<UserId>
         UserRole role = UserRole.User,
         string? avatarUrl = null)
     {
+        ArgumentNullException.ThrowIfNull(username);
+        ArgumentNullException.ThrowIfNull(displayName);
+        ArgumentNullException.ThrowIfNull(email);
+
         if (id.IsEmpty)
         {
-            return Result<User>.Failure(DomainError.Validation("userId", "Идентификатор пользователя не может быть пустым."));
+            return Result<User>.Failure(DomainError.Validation("userId",
+                "Идентификатор пользователя не может быть пустым."));
         }
 
+        if (!Enum.IsDefined(role))
+        {
+            return Result<User>.Failure(DomainError.Validation("role", "Указана неизвестная роль пользователя."));
+        }
+
+        var normalizedNow = utcNow.ToUniversalTime();
         var user = new User(
             id,
             username,
             displayName,
             email,
-            externalAuth: null,
+            null,
             NormalizeAvatarUrl(avatarUrl),
             role,
             NotificationSettings.Default,
-            utcNow,
-            utcNow);
+            normalizedNow,
+            normalizedNow);
 
-        user.RaiseDomainEvent(new UserRegisteredDomainEvent(id, username, AuthProvider: null, utcNow));
+        user.RaiseDomainEvent(new UserRegisteredDomainEvent(id, username, null, normalizedNow));
         return Result<User>.Success(user);
     }
 
@@ -78,11 +94,22 @@ public sealed class User : AggregateRoot<UserId>
         UserRole role = UserRole.User,
         string? avatarUrl = null)
     {
+        ArgumentNullException.ThrowIfNull(username);
+        ArgumentNullException.ThrowIfNull(displayName);
+        ArgumentNullException.ThrowIfNull(externalAuth);
+
         if (id.IsEmpty)
         {
-            return Result<User>.Failure(DomainError.Validation("userId", "Идентификатор пользователя не может быть пустым."));
+            return Result<User>.Failure(DomainError.Validation("userId",
+                "Идентификатор пользователя не может быть пустым."));
         }
 
+        if (!Enum.IsDefined(role))
+        {
+            return Result<User>.Failure(DomainError.Validation("role", "Указана неизвестная роль пользователя."));
+        }
+
+        var normalizedNow = utcNow.ToUniversalTime();
         var user = new User(
             id,
             username,
@@ -92,10 +119,10 @@ public sealed class User : AggregateRoot<UserId>
             NormalizeAvatarUrl(avatarUrl),
             role,
             NotificationSettings.Default,
-            utcNow,
-            utcNow);
+            normalizedNow,
+            normalizedNow);
 
-        user.RaiseDomainEvent(new UserRegisteredDomainEvent(id, username, externalAuth.Provider, utcNow));
+        user.RaiseDomainEvent(new UserRegisteredDomainEvent(id, username, externalAuth.Provider, normalizedNow));
         return Result<User>.Success(user);
     }
 
@@ -105,6 +132,9 @@ public sealed class User : AggregateRoot<UserId>
         NotificationSettings notifications,
         DateTimeOffset utcNow)
     {
+        ArgumentNullException.ThrowIfNull(displayName);
+        ArgumentNullException.ThrowIfNull(notifications);
+
         if (email is null && ExternalAuth is null)
         {
             return Result.Failure(DomainError.Validation(
@@ -112,17 +142,18 @@ public sealed class User : AggregateRoot<UserId>
                 "Нельзя удалить email, пока не привязан внешний способ авторизации."));
         }
 
+        var normalizedNow = utcNow.ToUniversalTime();
         DisplayName = displayName;
         Email = email;
         Notifications = notifications;
-        UpdatedAtUtc = utcNow;
+        UpdatedAtUtc = normalizedNow;
 
         RaiseDomainEvent(new UserProfileUpdatedDomainEvent(
             Id,
             DisplayName,
             Email,
             Notifications.MarketAndResultNotificationsEnabled,
-            utcNow));
+            normalizedNow));
 
         return Result.Success();
     }
@@ -131,19 +162,27 @@ public sealed class User : AggregateRoot<UserId>
     {
         ArgumentNullException.ThrowIfNull(externalAuth);
         ExternalAuth = externalAuth;
-        UpdatedAtUtc = utcNow;
+        UpdatedAtUtc = utcNow.ToUniversalTime();
     }
 
     public void ChangeAvatar(string? avatarUrl, DateTimeOffset utcNow)
     {
         AvatarUrl = NormalizeAvatarUrl(avatarUrl);
-        UpdatedAtUtc = utcNow;
+        UpdatedAtUtc = utcNow.ToUniversalTime();
     }
 
-    public bool HasModerationRights() => Role is UserRole.Moderator or UserRole.Admin;
+    public bool HasModerationRights()
+    {
+        return Role is UserRole.Moderator or UserRole.Admin;
+    }
 
-    public bool IsAdmin() => Role == UserRole.Admin;
+    public bool IsAdmin()
+    {
+        return Role == UserRole.Admin;
+    }
 
-    private static string? NormalizeAvatarUrl(string? raw) =>
-        string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+    private static string? NormalizeAvatarUrl(string? raw)
+    {
+        return string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+    }
 }
