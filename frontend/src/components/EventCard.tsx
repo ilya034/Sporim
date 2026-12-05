@@ -28,7 +28,7 @@ export function EventCard({ event }: EventCardProps) {
         aria-pressed={isFavorite}
         onClick={() => toggleFavorite(event.id)}
       >
-        <img src="/bookmark.svg" width="20" height="20" alt="" />
+        <span aria-hidden="true">{isFavorite ? '★' : '☆'}</span>
       </button>
       <EventVisual category={event.category} compact />
 
