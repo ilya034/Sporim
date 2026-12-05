@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/Sporim.Api/Sporim.Api.csproj" />
+    <Project Path="src/Sporim.Domain/Sporim.Domain.csproj"/>
+    <Project Path="src/Sporim.Api/Sporim.Api.csproj"/>
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Sporim.Api.Tests/Sporim.Api.Tests.csproj" />
+    <Project Path="tests/Sporim.Domain.Tests/Sporim.Domain.Tests.csproj"/>
+    <Project Path="tests/Sporim.Api.Tests/Sporim.Api.Tests.csproj"/>
   </Folder>
 </Solution>

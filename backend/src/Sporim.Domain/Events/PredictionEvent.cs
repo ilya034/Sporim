@@ -1,0 +1,385 @@
+using Sporim.Domain.Primitives;
+
+namespace Sporim.Domain.Events;
+
+public sealed class PredictionEvent : AggregateRoot<EventId>
+{
+    public const int MinimumOutcomesCount = 2;
+
+    private readonly List<EventOutcome> _outcomes = [];
+
+    private PredictionEvent(
+        EventId id,
+        EventSlug slug,
+        UserId creatorId,
+        EventCategory category,
+        EventTitle title,
+        string description,
+        string resolutionRules,
+        EventStatus status,
+        EventSchedule schedule,
+        IReadOnlyCollection<EventOutcome> outcomes,
+        DateTimeOffset createdAtUtc,
+        string? moderatorComment = null)
+        : base(id)
+    {
+        Slug = slug;
+        CreatorId = creatorId;
+        Category = category;
+        Title = title;
+        Description = description;
+        ResolutionRules = resolutionRules;
+        Status = status;
+        Schedule = schedule;
+        CreatedAtUtc = createdAtUtc;
+        ModeratorComment = moderatorComment;
+        _outcomes.AddRange(outcomes.OrderBy(o => o.SortOrder));
+    }
+
+    public EventSlug Slug { get; private set; }
+    public UserId CreatorId { get; }
+    public EventCategory Category { get; private set; }
+    public EventTitle Title { get; private set; }
+    public string Description { get; private set; }
+    public string ResolutionRules { get; private set; }
+    public EventStatus Status { get; private set; }
+    public EventSchedule Schedule { get; private set; }
+    public string? ModeratorComment { get; private set; }
+    public DateTimeOffset CreatedAtUtc { get; }
+    public IReadOnlyList<EventOutcome> Outcomes => _outcomes.AsReadOnly();
+
+    public static Result<PredictionEvent> CreateDraft(
+        EventId id,
+        EventSlug slug,
+        UserId creatorId,
+        EventCategory category,
+        EventTitle title,
+        string description,
+        string resolutionRules,
+        EventSchedule schedule,
+        IReadOnlyCollection<OutcomeDraft> outcomes,
+        DateTimeOffset utcNow) =>
+        CreateInternal(
+            id,
+            slug,
+            creatorId,
+            category,
+            title,
+            description,
+            resolutionRules,
+            EventStatus.Draft,
+            schedule,
+            outcomes,
+            utcNow);
+
+    public static Result<PredictionEvent> SubmitUgcProposal(
+        EventId id,
+        EventSlug slug,
+        UserId creatorId,
+        EventCategory category,
+        EventTitle title,
+        string description,
+        string resolutionRules,
+        EventSchedule schedule,
+        IReadOnlyCollection<OutcomeDraft> outcomes,
+        DateTimeOffset utcNow) =>
+        CreateInternal(
+            id,
+            slug,
+            creatorId,
+            category,
+            title,
+            description,
+            resolutionRules,
+            EventStatus.OnModeration,
+            schedule,
+            outcomes,
+            utcNow);
+
+    private static Result<PredictionEvent> CreateInternal(
+        EventId id,
+        EventSlug slug,
+        UserId creatorId,
+        EventCategory category,
+        EventTitle title,
+        string description,
+        string resolutionRules,
+        EventStatus initialStatus,
+        EventSchedule schedule,
+        IReadOnlyCollection<OutcomeDraft> outcomes,
+        DateTimeOffset utcNow)
+    {
+        if (id.IsEmpty)
+        {
+            return Result<PredictionEvent>.Failure(DomainError.Validation("eventId", "Идентификатор события не может быть пустым."));
+        }
+
+        if (creatorId.IsEmpty)
+        {
+            return Result<PredictionEvent>.Failure(DomainError.Validation("creatorId", "Идентификатор автора события не может быть пустым."));
+        }
+
+        var textValidation = ValidateTexts(description, resolutionRules);
+        if (textValidation.IsFailure)
+        {
+            return Result<PredictionEvent>.Failure(textValidation.Error!);
+        }
+
+        var outcomesResult = BuildOutcomes(id, outcomes);
+        if (outcomesResult.IsFailure)
+        {
+            return Result<PredictionEvent>.Failure(outcomesResult.Error!);
+        }
+
+        return Result<PredictionEvent>.Success(new PredictionEvent(
+            id,
+            slug,
+            creatorId,
+            category,
+            title,
+            description.Trim(),
+            resolutionRules.Trim(),
+            initialStatus,
+            schedule,
+            outcomesResult.Value,
+            utcNow));
+    }
+
+    public EventStatus GetEffectiveStatus(DateTimeOffset utcNow) =>
+        Status == EventStatus.Open && utcNow >= Schedule.AcceptUntilUtc
+            ? EventStatus.AwaitingResult
+            : Status;
+
+    public bool CanAcceptPredictions(DateTimeOffset utcNow) =>
+        GetEffectiveStatus(utcNow) == EventStatus.Open;
+
+    public bool HasOutcome(OutcomeId outcomeId) =>
+        _outcomes.Any(o => o.Id == outcomeId);
+
+    public EventOutcome? FindOutcome(OutcomeId outcomeId) =>
+        _outcomes.FirstOrDefault(o => o.Id == outcomeId);
+
+    public Result UpdateDraft(
+        EventTitle title,
+        EventCategory category,
+        string description,
+        string resolutionRules,
+        EventSchedule schedule,
+        IReadOnlyCollection<OutcomeDraft>? outcomes = null,
+        EventSlug? slug = null)
+    {
+        if (Status is not (EventStatus.Draft or EventStatus.OnModeration))
+        {
+            return Result.Failure(DomainError.InvalidDraftState(
+                "Невозможно изменить уже опубликованное, отклонённое или завершённое событие."));
+        }
+
+        var textValidation = ValidateTexts(description, resolutionRules);
+        if (textValidation.IsFailure)
+        {
+            return textValidation;
+        }
+
+        if (outcomes is not null)
+        {
+            var outcomesResult = BuildOutcomes(Id, outcomes);
+            if (outcomesResult.IsFailure)
+            {
+                return Result.Failure(outcomesResult.Error!);
+            }
+
+            _outcomes.Clear();
+            _outcomes.AddRange(outcomesResult.Value);
+        }
+
+        Title = title;
+        Category = category;
+        Description = description.Trim();
+        ResolutionRules = resolutionRules.Trim();
+        Schedule = schedule;
+
+        if (slug is not null)
+        {
+            Slug = slug;
+        }
+
+        return Result.Success();
+    }
+
+    public Result MoveToDraft(string? moderatorComment = null)
+    {
+        if (Status != EventStatus.OnModeration)
+        {
+            return Result.Failure(DomainError.InvalidDraftState(
+                "Перевести в черновик можно только событие на модерации."));
+        }
+
+        Status = EventStatus.Draft;
+        ModeratorComment = string.IsNullOrWhiteSpace(moderatorComment) ? null : moderatorComment.Trim();
+        return Result.Success();
+    }
+
+    public Result Publish(DateTimeOffset utcNow)
+    {
+        if (Status is not (EventStatus.Draft or EventStatus.OnModeration))
+        {
+            return Result.Failure(DomainError.InvalidDraftState(
+                "Опубликовать можно только черновик или событие на модерации."));
+        }
+
+        if (Schedule.AcceptUntilUtc <= utcNow)
+        {
+            return Result.Failure(DomainError.Validation(
+                "acceptUntil",
+                "Нельзя опубликовать событие с уже истёкшим дедлайном приёма прогнозов."));
+        }
+
+        Status = EventStatus.Open;
+        RaiseDomainEvent(new EventPublishedDomainEvent(Id, Schedule.AcceptUntilUtc, utcNow));
+        return Result.Success();
+    }
+
+    public Result Reject(string moderatorComment, DateTimeOffset utcNow)
+    {
+        if (Status != EventStatus.OnModeration)
+        {
+            return Result.Failure(DomainError.InvalidDraftState(
+                "Отклонить можно только событие, находящееся на модерации."));
+        }
+
+        if (string.IsNullOrWhiteSpace(moderatorComment))
+        {
+            return Result.Failure(DomainError.Validation(
+                "moderatorComment",
+                "При отклонении события необходимо указать комментарий модератора."));
+        }
+
+        ModeratorComment = moderatorComment.Trim();
+        Status = EventStatus.Rejected;
+        RaiseDomainEvent(new EventRejectedDomainEvent(Id, ModeratorComment, utcNow));
+        return Result.Success();
+    }
+
+    public Result CloseAcceptance(DateTimeOffset utcNow)
+    {
+        if (Status == EventStatus.AwaitingResult)
+        {
+            return Result.Success();
+        }
+
+        if (Status != EventStatus.Open)
+        {
+            return Result.Failure(DomainError.InvalidDraftState(
+                "Закрыть приём прогнозов можно только для открытого события."));
+        }
+
+        if (utcNow < Schedule.AcceptUntilUtc)
+        {
+            return Result.Failure(DomainError.Validation(
+                "acceptUntil",
+                "Дедлайн приёма прогнозов ещё не наступил."));
+        }
+
+        Status = EventStatus.AwaitingResult;
+        RaiseDomainEvent(new EventAcceptanceClosedDomainEvent(Id, utcNow));
+        return Result.Success();
+    }
+
+    public Result EnsureCanBeDeleted(bool hasPredictions)
+    {
+        if (Status != EventStatus.Draft || hasPredictions)
+        {
+            return Result.Failure(DomainError.InvalidDraftState(
+                "Запрещено удалять опубликованное событие или черновик с существующими прогнозами."));
+        }
+
+        return Result.Success();
+    }
+
+    public Result MarkResolved(OutcomeId winningOutcomeId, DateTimeOffset utcNow)
+    {
+        var effectiveStatus = GetEffectiveStatus(utcNow);
+        if (effectiveStatus is not (EventStatus.Open or EventStatus.AwaitingResult))
+        {
+            return Result.Failure(DomainError.InvalidDraftState(
+                "Событие уже рассчитано, отменено или ещё не было опубликовано."));
+        }
+
+        if (!HasOutcome(winningOutcomeId))
+        {
+            return Result.Failure(DomainError.Validation(
+                "winningOutcomeId",
+                "Указанный победный исход не принадлежит данному событию."));
+        }
+
+        Status = EventStatus.Resolved;
+        return Result.Success();
+    }
+
+    public Result Cancel(string reason, DateTimeOffset utcNow)
+    {
+        var effectiveStatus = GetEffectiveStatus(utcNow);
+        if (effectiveStatus is not (EventStatus.Open or EventStatus.AwaitingResult))
+        {
+            return Result.Failure(DomainError.InvalidDraftState(
+                "Отменить можно только открытое событие или событие в ожидании результата."));
+        }
+
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return Result.Failure(DomainError.Validation("reason", "При отмене события необходимо указать причину."));
+        }
+
+        ModeratorComment = reason.Trim();
+        Status = EventStatus.Canceled;
+        RaiseDomainEvent(new EventCanceledDomainEvent(Id, ModeratorComment, utcNow));
+        return Result.Success();
+    }
+
+    private static Result ValidateTexts(string description, string resolutionRules)
+    {
+        var errors = new Dictionary<string, string[]>();
+
+        if (string.IsNullOrWhiteSpace(description))
+        {
+            errors["description"] = ["Описание события обязательно."];
+        }
+
+        if (string.IsNullOrWhiteSpace(resolutionRules))
+        {
+            errors["resolutionRules"] = ["Правила фиксации исхода обязательны."];
+        }
+
+        return errors.Count > 0
+            ? Result.Failure(DomainError.Validation("Проверьте обязательные текстовые поля события.", errors))
+            : Result.Success();
+    }
+
+    private static Result<List<EventOutcome>> BuildOutcomes(EventId eventId, IReadOnlyCollection<OutcomeDraft>? drafts)
+    {
+        if (drafts is null || drafts.Count < MinimumOutcomesCount)
+        {
+            return Result<List<EventOutcome>>.Failure(DomainError.Validation(
+                "outcomes",
+                $"Событие должно содержать минимум {MinimumOutcomesCount} варианта исхода."));
+        }
+
+        var distinctCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var draft in drafts)
+        {
+            if (!distinctCodes.Add(draft.Code.Value))
+            {
+                return Result<List<EventOutcome>>.Failure(DomainError.Validation(
+                    "outcomes",
+                    $"Код исхода «{draft.Code.Value}» дублируется внутри события."));
+            }
+        }
+
+        var built = drafts
+            .OrderBy(d => d.SortOrder)
+            .Select(d => new EventOutcome(OutcomeId.New(), eventId, d.Code, d.Title, d.SortOrder))
+            .ToList();
+
+        return Result<List<EventOutcome>>.Success(built);
+    }
+}
