@@ -19,6 +19,29 @@ public sealed class LedgerEntry : Entity<LedgerEntryId>
         DateTimeOffset createdAtUtc)
         : base(id)
     {
+        if (id.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор проводки не может быть пустым.", nameof(id));
+        }
+
+        if (userId.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор пользователя не может быть пустым.", nameof(userId));
+        }
+
+        if (!amountDelta.IsValid)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amountDelta),
+                "Сумма проводки не может быть равна нулю.");
+        }
+
+        if (!Enum.IsDefined(reason))
+        {
+            throw new ArgumentOutOfRangeException(nameof(reason), "Указана неизвестная причина проводки.");
+        }
+
+        ArgumentNullException.ThrowIfNull(reference);
+
         UserId = userId;
         AmountDelta = amountDelta;
         Reason = reason;

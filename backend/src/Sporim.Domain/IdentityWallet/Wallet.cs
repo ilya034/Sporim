@@ -9,6 +9,7 @@ namespace Sporim.Domain.IdentityWallet;
 public sealed class Wallet : AggregateRoot<UserId>
 {
     public const long DefaultWelcomeBonus = 1000;
+    private readonly Dictionary<(LedgerReason Reason, LedgerReference Reference), long> _appliedOperations = [];
 
     private readonly List<LedgerEntry> _recordedEntries = [];
 
@@ -46,27 +47,65 @@ public sealed class Wallet : AggregateRoot<UserId>
                 ? "Стартовый бонус при регистрации в «СПОРИМ»"
                 : description;
 
+            var reference = LedgerReference.ForSystem(userId);
+            var delta = PointsDelta.Credit(bonus);
+
             wallet._recordedEntries.Add(new LedgerEntry(
                 LedgerEntryId.New(),
                 userId,
-                PointsDelta.Credit(bonus),
+                delta,
                 LedgerReason.WelcomeBonus,
-                LedgerReference.ForSystem(userId),
+                reference,
                 entryDescription,
                 normalizedNow));
+            wallet._appliedOperations[(LedgerReason.WelcomeBonus, reference)] = delta.Value;
         }
 
         return Result<Wallet>.Success(wallet);
     }
 
-    public static Wallet Rehydrate(UserId userId, Points balance, DateTimeOffset updatedAtUtc)
+    public static Wallet Rehydrate(
+        UserId userId,
+        Points balance,
+        DateTimeOffset updatedAtUtc,
+        IEnumerable<(LedgerReason Reason, LedgerReference Reference, PointsDelta AmountDelta)>? existingOperations =
+            null)
     {
         if (userId.IsEmpty)
         {
             throw new ArgumentException("Идентификатор пользователя не может быть пустым.", nameof(userId));
         }
 
-        return new Wallet(userId, balance, updatedAtUtc);
+        var wallet = new Wallet(userId, balance, updatedAtUtc);
+
+        if (existingOperations is not null)
+        {
+            foreach (var (reason, reference, amountDelta) in existingOperations)
+            {
+                ArgumentNullException.ThrowIfNull(reference);
+                if (!Enum.IsDefined(reason))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(existingOperations),
+                        "Указана неизвестная причина проводки.");
+                }
+
+                if (!amountDelta.IsValid)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(existingOperations),
+                        "Сумма исторической проводки не может быть равна нулю.");
+                }
+
+                wallet._appliedOperations[(reason, reference)] = amountDelta.Value;
+            }
+        }
+
+        return wallet;
+    }
+
+    public bool HasAppliedOperation(LedgerReason reason, LedgerReference reference)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        return _appliedOperations.ContainsKey((reason, reference));
     }
 
     public Result DebitForPrediction(
@@ -81,8 +120,21 @@ public sealed class Wallet : AggregateRoot<UserId>
                 DomainError.Validation("predictionId", "Идентификатор прогноза не может быть пустым."));
         }
 
+        var reference = LedgerReference.ForPrediction(predictionId);
+        var expectedDelta = checked(-stake.Value);
+
+        if (_appliedOperations.TryGetValue((LedgerReason.PredictionStake, reference), out var existingDelta))
+        {
+            return existingDelta == expectedDelta
+                ? Result.Success()
+                : Result.Failure(DomainError.Validation(
+                    "predictionId",
+                    "Ставка по данному прогнозу уже была списана с другой суммой."));
+        }
+
         if (stake.IsZero)
         {
+            _appliedOperations[(LedgerReason.PredictionStake, reference)] = 0L;
             return Result.Success();
         }
 
@@ -97,16 +149,18 @@ public sealed class Wallet : AggregateRoot<UserId>
             ? "Прогноз на событие"
             : $"Прогноз на событие: {eventTitle.Trim()}";
 
+        var delta = PointsDelta.Debit(stake);
         Balance = updatedBalanceResult.Value;
         UpdatedAtUtc = normalizedNow;
         _recordedEntries.Add(new LedgerEntry(
             LedgerEntryId.New(),
             UserId,
-            PointsDelta.Debit(stake),
+            delta,
             LedgerReason.PredictionStake,
-            LedgerReference.ForPrediction(predictionId),
+            reference,
             description,
             normalizedNow));
+        _appliedOperations[(LedgerReason.PredictionStake, reference)] = delta.Value;
 
         return Result.Success();
     }
@@ -122,6 +176,22 @@ public sealed class Wallet : AggregateRoot<UserId>
             return Result.Failure(DomainError.Validation("eventId", "Идентификатор события не может быть пустым."));
         }
 
+        var reference = LedgerReference.ForEvent(eventId);
+        if (_appliedOperations.ContainsKey((LedgerReason.Refund, reference)))
+        {
+            return Result.Failure(DomainError.InvalidDraftState(
+                "Невозможно начислить выплату по событию, по которому уже выполнен возврат ставки."));
+        }
+
+        if (_appliedOperations.TryGetValue((LedgerReason.PredictionPayout, reference), out var existingDelta))
+        {
+            return existingDelta == payout.Value
+                ? Result.Success()
+                : Result.Failure(DomainError.Validation(
+                    "payout",
+                    "Выплата по данному событию уже была начислена с другой суммой."));
+        }
+
         if (payout.IsZero)
         {
             return Result.Success();
@@ -132,16 +202,18 @@ public sealed class Wallet : AggregateRoot<UserId>
             ? "Выплата за точный прогноз"
             : $"Выплата за точный прогноз: {eventTitle.Trim()}";
 
+        var delta = PointsDelta.Credit(payout);
         Balance = Balance.Add(payout);
         UpdatedAtUtc = normalizedNow;
         _recordedEntries.Add(new LedgerEntry(
             LedgerEntryId.New(),
             UserId,
-            PointsDelta.Credit(payout),
+            delta,
             LedgerReason.PredictionPayout,
-            LedgerReference.ForEvent(eventId),
+            reference,
             description,
             normalizedNow));
+        _appliedOperations[(LedgerReason.PredictionPayout, reference)] = delta.Value;
 
         return Result.Success();
     }
@@ -157,6 +229,22 @@ public sealed class Wallet : AggregateRoot<UserId>
             return Result.Failure(DomainError.Validation("eventId", "Идентификатор события не может быть пустым."));
         }
 
+        var reference = LedgerReference.ForEvent(eventId);
+        if (_appliedOperations.ContainsKey((LedgerReason.PredictionPayout, reference)))
+        {
+            return Result.Failure(DomainError.InvalidDraftState(
+                "Невозможно выполнить возврат ставки по событию, по которому уже начислена выплата."));
+        }
+
+        if (_appliedOperations.TryGetValue((LedgerReason.Refund, reference), out var existingDelta))
+        {
+            return existingDelta == refundAmount.Value
+                ? Result.Success()
+                : Result.Failure(DomainError.Validation(
+                    "refundAmount",
+                    "Возврат по данному событию уже был начислен с другой суммой."));
+        }
+
         if (refundAmount.IsZero)
         {
             return Result.Success();
@@ -167,16 +255,18 @@ public sealed class Wallet : AggregateRoot<UserId>
             ? "Возврат ставки по отменённому событию"
             : $"Возврат ставки по отменённому событию: {eventTitle.Trim()}";
 
+        var delta = PointsDelta.Credit(refundAmount);
         Balance = Balance.Add(refundAmount);
         UpdatedAtUtc = normalizedNow;
         _recordedEntries.Add(new LedgerEntry(
             LedgerEntryId.New(),
             UserId,
-            PointsDelta.Credit(refundAmount),
+            delta,
             LedgerReason.Refund,
-            LedgerReference.ForEvent(eventId),
+            reference,
             description,
             normalizedNow));
+        _appliedOperations[(LedgerReason.Refund, reference)] = delta.Value;
 
         return Result.Success();
     }

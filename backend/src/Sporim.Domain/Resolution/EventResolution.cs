@@ -62,7 +62,13 @@ public sealed class EventResolution : AggregateRoot<ResolutionId>
                 "Идентификатор модератора не может быть пустым."));
         }
 
-        var resolutionId = id is { IsEmpty: false } ? id.Value : ResolutionId.New();
+        if (id.HasValue && id.Value.IsEmpty)
+        {
+            return Result<EventResolution>.Failure(DomainError.Validation("resolutionId",
+                "Идентификатор резолюции не может быть пустым."));
+        }
+
+        var resolutionId = id ?? ResolutionId.New();
         var resolution = new EventResolution(
             resolutionId,
             eventId,

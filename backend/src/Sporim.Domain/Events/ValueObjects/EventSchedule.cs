@@ -15,6 +15,20 @@ public sealed record EventSchedule
 
     public static Result<EventSchedule> Create(DateTimeOffset eventDateUtc, DateTimeOffset acceptUntilUtc)
     {
+        if (eventDateUtc == default)
+        {
+            return Result<EventSchedule>.Failure(DomainError.Validation(
+                "eventDate",
+                "Дата события обязательна."));
+        }
+
+        if (acceptUntilUtc == default)
+        {
+            return Result<EventSchedule>.Failure(DomainError.Validation(
+                "acceptUntil",
+                "Дедлайн приёма прогнозов обязателен."));
+        }
+
         if (acceptUntilUtc > eventDateUtc)
         {
             return Result<EventSchedule>.Failure(DomainError.Validation(

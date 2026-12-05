@@ -9,6 +9,8 @@ namespace Sporim.Domain.Analytics;
 
 public sealed class UserStats : AggregateRoot<UserId>
 {
+    private readonly HashSet<PredictionId> _countedPredictionIds = [];
+
     private UserStats(
         UserId userId,
         int totalPredictions,
@@ -61,10 +63,23 @@ public sealed class UserStats : AggregateRoot<UserId>
             utcNow));
     }
 
-    public void RecordPredictionPlaced(DateTimeOffset utcNow)
+    public Result RecordPredictionPlaced(PredictionId predictionId, DateTimeOffset utcNow)
     {
+        if (predictionId.IsEmpty)
+        {
+            return Result.Failure(DomainError.Validation(
+                "predictionId",
+                "Идентификатор прогноза не может быть пустым."));
+        }
+
+        if (!_countedPredictionIds.Add(predictionId))
+        {
+            return Result.Success();
+        }
+
         TotalPredictions = checked(TotalPredictions + 1);
         UpdatedAtUtc = utcNow.ToUniversalTime();
+        return Result.Success();
     }
 
     public Result Recalculate(
@@ -145,6 +160,7 @@ public sealed class UserStats : AggregateRoot<UserId>
             return Result.Failure(winRateResult.Error!);
         }
 
+        _countedPredictionIds.UnionWith(seenIds);
         TotalPredictions = totalPredictions;
         ResolvedPredictions = orderedSamples.Count;
         WinsCount = winsCount;

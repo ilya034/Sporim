@@ -1,3 +1,4 @@
+using Sporim.Domain.IdentityWallet;
 using Sporim.Domain.IdentityWallet.ValueObjects;
 using Sporim.Domain.Predictions;
 using Sporim.Domain.Primitives.Ids;
@@ -20,6 +21,9 @@ public sealed class EventSettlementService
         ArgumentNullException.ThrowIfNull(payoutPolicy);
 
         var seenPredictionIds = new HashSet<PredictionId>(eventPredictions.Count);
+        var seenUserIds = new HashSet<UserId>(eventPredictions.Count);
+        var hasWinningStakes = false;
+
         foreach (var prediction in eventPredictions)
         {
             if (prediction is null)
@@ -42,6 +46,18 @@ public sealed class EventSettlementService
                     "predictions",
                     $"Прогноз {prediction.Id} дублируется в списке расчёта события."));
             }
+
+            if (!seenUserIds.Add(prediction.UserId))
+            {
+                return Result<IReadOnlyList<PredictionSettlement>>.Failure(DomainError.Validation(
+                    "predictions",
+                    $"Пользователь {prediction.UserId} имеет более одного прогноза на событие {resolution.EventId}."));
+            }
+
+            if (prediction.OutcomeId == resolution.WinningOutcomeId && !prediction.StakeAmount.IsZero)
+            {
+                hasWinningStakes = true;
+            }
         }
 
         var payouts = payoutPolicy.CalculatePayouts(eventPredictions, resolution.WinningOutcomeId);
@@ -56,6 +72,7 @@ public sealed class EventSettlementService
 
             var isWin = prediction.OutcomeId == resolution.WinningOutcomeId;
             var payout = payouts.GetValueOrDefault(prediction.Id, Points.Zero);
+            var isPoolReturn = !hasWinningStakes && !isWin && !payout.IsZero && payout == prediction.StakeAmount;
 
             var settlementResult = PredictionSettlement.Create(
                 prediction.Id,
@@ -63,7 +80,8 @@ public sealed class EventSettlementService
                 prediction.UserId,
                 isWin,
                 payout,
-                utcNow);
+                utcNow,
+                isPoolReturn);
 
             if (settlementResult.IsFailure)
             {
@@ -74,5 +92,26 @@ public sealed class EventSettlementService
         }
 
         return Result<IReadOnlyList<PredictionSettlement>>.Success(settlements.AsReadOnly());
+    }
+
+    public Result ApplySettlementToWallet(
+        PredictionSettlement settlement,
+        Wallet wallet,
+        string eventTitle,
+        DateTimeOffset utcNow)
+    {
+        ArgumentNullException.ThrowIfNull(settlement);
+        ArgumentNullException.ThrowIfNull(wallet);
+
+        if (wallet.UserId != settlement.UserId)
+        {
+            return Result.Failure(DomainError.Validation(
+                "userId",
+                "Кошелёк не принадлежит автору рассчитываемого прогноза."));
+        }
+
+        return settlement.IsPoolReturn
+            ? wallet.CreditRefund(settlement.PayoutAmount, settlement.EventId, eventTitle, utcNow)
+            : wallet.CreditPayout(settlement.PayoutAmount, settlement.EventId, eventTitle, utcNow);
     }
 }

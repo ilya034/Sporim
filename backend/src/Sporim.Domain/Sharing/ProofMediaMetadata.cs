@@ -71,6 +71,11 @@ public sealed class ProofMediaMetadata : AggregateRoot<PredictionId>
                 "Ссылка на OpenGraph-изображение должна быть абсолютным HTTP/HTTPS URL."));
         }
 
+        if (Status == MediaRenderStatus.Ready && OgImageUrl == ogImageUrl)
+        {
+            return Result.Success();
+        }
+
         OgImageUrl = ogImageUrl;
         Status = MediaRenderStatus.Ready;
         FailureReason = null;
@@ -92,6 +97,11 @@ public sealed class ProofMediaMetadata : AggregateRoot<PredictionId>
 
     public void ScheduleRerender()
     {
+        if (Status == MediaRenderStatus.Pending)
+        {
+            return;
+        }
+
         RenderVersion = checked(RenderVersion + 1);
         Status = MediaRenderStatus.Pending;
         FailureReason = null;

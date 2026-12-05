@@ -40,8 +40,14 @@ public sealed class FavoriteEvent : AggregateRoot<FavoriteEventId>
                 "Идентификатор события не может быть пустым."));
         }
 
+        if (id.HasValue && id.Value.IsEmpty)
+        {
+            return Result<FavoriteEvent>.Failure(DomainError.Validation("favoriteEventId",
+                "Идентификатор избранного события не может быть пустым."));
+        }
+
         return Result<FavoriteEvent>.Success(new FavoriteEvent(
-            id is { IsEmpty: false } ? id.Value : FavoriteEventId.New(),
+            id ?? FavoriteEventId.New(),
             userId,
             eventId,
             utcNow));

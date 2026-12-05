@@ -11,6 +11,10 @@ public readonly record struct PointsDelta
 
     public long Value { get; }
 
+    public bool IsValid => Value != 0;
+    public bool IsCredit => Value > 0;
+    public bool IsDebit => Value < 0;
+
     public static Result<PointsDelta> Create(long value)
     {
         return value == 0

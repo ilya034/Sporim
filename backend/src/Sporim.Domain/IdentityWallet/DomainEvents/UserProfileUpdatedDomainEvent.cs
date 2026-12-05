@@ -9,4 +9,5 @@ public sealed record UserProfileUpdatedDomainEvent(
     DisplayName DisplayName,
     EmailAddress? Email,
     bool MarketAndResultNotificationsEnabled,
-    DateTimeOffset OccurredAtUtc) : DomainEventBase(OccurredAtUtc);
+    DateTimeOffset OccurredAtUtc,
+    string? AvatarUrl = null) : DomainEventBase(OccurredAtUtc);

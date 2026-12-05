@@ -16,7 +16,8 @@ public sealed class PredictionSettlement : Entity<PredictionId>
         UserId userId,
         bool isWin,
         Points payoutAmount,
-        DateTimeOffset settledAtUtc)
+        DateTimeOffset settledAtUtc,
+        bool isPoolReturn)
         : base(predictionId)
     {
         EventId = eventId;
@@ -24,6 +25,7 @@ public sealed class PredictionSettlement : Entity<PredictionId>
         IsWin = isWin;
         PayoutAmount = payoutAmount;
         SettledAtUtc = settledAtUtc.ToUniversalTime();
+        IsPoolReturn = isPoolReturn;
     }
 
     public PredictionId PredictionId => Id;
@@ -32,6 +34,7 @@ public sealed class PredictionSettlement : Entity<PredictionId>
     public bool IsWin { get; }
     public Points PayoutAmount { get; }
     public DateTimeOffset SettledAtUtc { get; }
+    public bool IsPoolReturn { get; }
 
     public static Result<PredictionSettlement> Create(
         PredictionId predictionId,
@@ -39,7 +42,8 @@ public sealed class PredictionSettlement : Entity<PredictionId>
         UserId userId,
         bool isWin,
         Points payoutAmount,
-        DateTimeOffset utcNow)
+        DateTimeOffset utcNow,
+        bool isPoolReturn = false)
     {
         if (predictionId.IsEmpty)
         {
@@ -59,7 +63,19 @@ public sealed class PredictionSettlement : Entity<PredictionId>
                 "Идентификатор пользователя не может быть пустым."));
         }
 
-        if (!isWin && !payoutAmount.IsZero)
+        if (isWin && isPoolReturn)
+        {
+            return Result<PredictionSettlement>.Failure(DomainError.Validation("isPoolReturn",
+                "Победный прогноз не может одновременно иметь признак возврата нераспределённого пула."));
+        }
+
+        if (isPoolReturn && payoutAmount.IsZero)
+        {
+            return Result<PredictionSettlement>.Failure(DomainError.Validation("payoutAmount",
+                "Возврат нераспределённого пула возможен только для ненулевой суммы."));
+        }
+
+        if (!isWin && !isPoolReturn && !payoutAmount.IsZero)
         {
             return Result<PredictionSettlement>.Failure(DomainError.Validation("payoutAmount",
                 "Проигравший прогноз не может иметь ненулевую выплату."));
@@ -71,6 +87,7 @@ public sealed class PredictionSettlement : Entity<PredictionId>
             userId,
             isWin,
             payoutAmount,
-            utcNow));
+            utcNow,
+            isPoolReturn));
     }
 }

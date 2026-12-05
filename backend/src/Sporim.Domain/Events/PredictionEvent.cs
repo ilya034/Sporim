@@ -10,6 +10,11 @@ namespace Sporim.Domain.Events;
 public sealed class PredictionEvent : AggregateRoot<EventId>
 {
     public const int MinimumOutcomesCount = 2;
+    public const int MinDescriptionLength = 3;
+    public const int MaxDescriptionLength = 5000;
+    public const int MinResolutionRulesLength = 3;
+    public const int MaxResolutionRulesLength = 5000;
+    public const int MaxModeratorCommentLength = 1000;
 
     private readonly List<EventOutcome> _outcomes = [];
 
@@ -219,7 +224,7 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
 
         if (outcomes is not null)
         {
-            var outcomesResult = BuildOutcomes(Id, outcomes);
+            var outcomesResult = BuildOutcomes(Id, outcomes, _outcomes);
             if (outcomesResult.IsFailure)
             {
                 return Result.Failure(outcomesResult.Error!);
@@ -251,8 +256,14 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
                 "Перевести в черновик можно только событие на модерации."));
         }
 
+        var commentValidation = ValidateOptionalComment(moderatorComment, "moderatorComment");
+        if (commentValidation.IsFailure)
+        {
+            return Result.Failure(commentValidation.Error!);
+        }
+
         Status = EventStatus.Draft;
-        ModeratorComment = string.IsNullOrWhiteSpace(moderatorComment) ? null : moderatorComment.Trim();
+        ModeratorComment = commentValidation.Value;
         return Result.Success();
     }
 
@@ -272,6 +283,7 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
         }
 
         Status = EventStatus.Open;
+        ModeratorComment = null;
         RaiseDomainEvent(new EventPublishedDomainEvent(Id, Schedule.AcceptUntilUtc, utcNow.ToUniversalTime()));
         return Result.Success();
     }
@@ -291,7 +303,15 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
                 "При отклонении события необходимо указать комментарий модератора."));
         }
 
-        ModeratorComment = moderatorComment.Trim();
+        var trimmedComment = moderatorComment.Trim();
+        if (trimmedComment.Length > MaxModeratorCommentLength)
+        {
+            return Result.Failure(DomainError.Validation(
+                "moderatorComment",
+                $"Комментарий модератора не должен превышать {MaxModeratorCommentLength} символов."));
+        }
+
+        ModeratorComment = trimmedComment;
         Status = EventStatus.Rejected;
         RaiseDomainEvent(new EventRejectedDomainEvent(Id, ModeratorComment, utcNow.ToUniversalTime()));
         return Result.Success();
@@ -367,10 +387,36 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
             return Result.Failure(DomainError.Validation("reason", "При отмене события необходимо указать причину."));
         }
 
-        ModeratorComment = reason.Trim();
+        var trimmedReason = reason.Trim();
+        if (trimmedReason.Length > MaxModeratorCommentLength)
+        {
+            return Result.Failure(DomainError.Validation(
+                "reason",
+                $"Причина отмены события не должна превышать {MaxModeratorCommentLength} символов."));
+        }
+
+        ModeratorComment = trimmedReason;
         Status = EventStatus.Canceled;
         RaiseDomainEvent(new EventCanceledDomainEvent(Id, ModeratorComment, utcNow.ToUniversalTime()));
         return Result.Success();
+    }
+
+    private static Result<string?> ValidateOptionalComment(string? raw, string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return Result<string?>.Success(null);
+        }
+
+        var trimmed = raw.Trim();
+        if (trimmed.Length > MaxModeratorCommentLength)
+        {
+            return Result<string?>.Failure(DomainError.Validation(
+                fieldName,
+                $"Комментарий модератора не должен превышать {MaxModeratorCommentLength} символов."));
+        }
+
+        return Result<string?>.Success(trimmed);
     }
 
     private static Result ValidateTexts(string description, string resolutionRules)
@@ -381,10 +427,32 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
         {
             errors["description"] = ["Описание события обязательно."];
         }
+        else
+        {
+            var trimmedDescription = description.Trim();
+            if (trimmedDescription.Length is < MinDescriptionLength or > MaxDescriptionLength)
+            {
+                errors["description"] =
+                [
+                    $"Описание события должно содержать от {MinDescriptionLength} до {MaxDescriptionLength} символов."
+                ];
+            }
+        }
 
         if (string.IsNullOrWhiteSpace(resolutionRules))
         {
             errors["resolutionRules"] = ["Правила фиксации исхода обязательны."];
+        }
+        else
+        {
+            var trimmedRules = resolutionRules.Trim();
+            if (trimmedRules.Length is < MinResolutionRulesLength or > MaxResolutionRulesLength)
+            {
+                errors["resolutionRules"] =
+                [
+                    $"Правила фиксации исхода должны содержать от {MinResolutionRulesLength} до {MaxResolutionRulesLength} символов."
+                ];
+            }
         }
 
         return errors.Count > 0
@@ -392,7 +460,10 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
             : Result.Success();
     }
 
-    private static Result<List<EventOutcome>> BuildOutcomes(EventId eventId, IReadOnlyCollection<OutcomeDraft>? drafts)
+    private static Result<List<EventOutcome>> BuildOutcomes(
+        EventId eventId,
+        IReadOnlyCollection<OutcomeDraft>? drafts,
+        IReadOnlyCollection<EventOutcome>? existingOutcomes = null)
     {
         if (drafts is null || drafts.Count < MinimumOutcomesCount)
         {
@@ -401,7 +472,11 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
                 $"Событие должно содержать минимум {MinimumOutcomesCount} варианта исхода."));
         }
 
+        var existingById = existingOutcomes?.ToDictionary(o => o.Id);
         var distinctCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var distinctSortOrders = new HashSet<short>();
+        var claimedIds = new HashSet<OutcomeId>();
+
         foreach (var draft in drafts)
         {
             if (draft is null)
@@ -417,12 +492,60 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
                     "outcomes",
                     $"Код исхода «{draft.Code.Value}» дублируется внутри события."));
             }
+
+            if (!distinctSortOrders.Add(draft.SortOrder))
+            {
+                return Result<List<EventOutcome>>.Failure(DomainError.Validation(
+                    "outcomes",
+                    $"Порядок сортировки исхода «{draft.SortOrder}» дублируется внутри события."));
+            }
+
+            if (draft.ExistingId.HasValue)
+            {
+                var explicitId = draft.ExistingId.Value;
+                if (existingById is not null && !existingById.ContainsKey(explicitId))
+                {
+                    return Result<List<EventOutcome>>.Failure(DomainError.Validation(
+                        "outcomes",
+                        $"Исход с идентификатором {explicitId} не принадлежит данному событию."));
+                }
+
+                if (!claimedIds.Add(explicitId))
+                {
+                    return Result<List<EventOutcome>>.Failure(DomainError.Validation(
+                        "outcomes",
+                        $"Идентификатор исхода {explicitId} дублируется внутри события."));
+                }
+            }
         }
 
-        var built = drafts
-            .OrderBy(d => d.SortOrder)
-            .Select(d => new EventOutcome(OutcomeId.New(), eventId, d.Code, d.Title, d.SortOrder))
-            .ToList();
+        var built = new List<EventOutcome>(drafts.Count);
+        foreach (var draft in drafts.OrderBy(d => d.SortOrder))
+        {
+            OutcomeId outcomeId;
+            if (draft.ExistingId.HasValue)
+            {
+                outcomeId = draft.ExistingId.Value;
+            }
+            else
+            {
+                var matchedExisting = existingOutcomes?.FirstOrDefault(o =>
+                    !claimedIds.Contains(o.Id) &&
+                    string.Equals(o.Code.Value, draft.Code.Value, StringComparison.OrdinalIgnoreCase));
+
+                if (matchedExisting is not null)
+                {
+                    outcomeId = matchedExisting.Id;
+                    claimedIds.Add(outcomeId);
+                }
+                else
+                {
+                    outcomeId = OutcomeId.New();
+                }
+            }
+
+            built.Add(new EventOutcome(outcomeId, eventId, draft.Code, draft.Title, draft.SortOrder));
+        }
 
         return Result<List<EventOutcome>>.Success(built);
     }

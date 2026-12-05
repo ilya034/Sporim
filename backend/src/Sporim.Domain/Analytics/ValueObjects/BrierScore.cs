@@ -4,12 +4,17 @@ namespace Sporim.Domain.Analytics.ValueObjects;
 
 public readonly record struct BrierScore
 {
+    private readonly bool _isInitialized;
+
     private BrierScore(decimal value)
     {
         Value = value;
+        _isInitialized = true;
     }
 
     public decimal Value { get; }
+
+    public bool IsValid => _isInitialized && Value is >= 0m and <= 1m;
 
     public static BrierScore? Calculate(IEnumerable<(EstimatedProbability Probability, bool IsWin)> samples)
     {

@@ -9,6 +9,8 @@ namespace Sporim.Domain.IdentityWallet;
 
 public sealed class User : AggregateRoot<UserId>
 {
+    public const int MaxAvatarUrlLength = 2048;
+
     private User(
         UserId id,
         Username username,
@@ -67,6 +69,12 @@ public sealed class User : AggregateRoot<UserId>
             return Result<User>.Failure(DomainError.Validation("role", "Указана неизвестная роль пользователя."));
         }
 
+        var avatarValidation = ValidateAvatarUrl(avatarUrl);
+        if (avatarValidation.IsFailure)
+        {
+            return Result<User>.Failure(avatarValidation.Error!);
+        }
+
         var normalizedNow = utcNow.ToUniversalTime();
         var user = new User(
             id,
@@ -74,7 +82,7 @@ public sealed class User : AggregateRoot<UserId>
             displayName,
             email,
             null,
-            NormalizeAvatarUrl(avatarUrl),
+            avatarValidation.Value,
             role,
             NotificationSettings.Default,
             normalizedNow,
@@ -109,6 +117,12 @@ public sealed class User : AggregateRoot<UserId>
             return Result<User>.Failure(DomainError.Validation("role", "Указана неизвестная роль пользователя."));
         }
 
+        var avatarValidation = ValidateAvatarUrl(avatarUrl);
+        if (avatarValidation.IsFailure)
+        {
+            return Result<User>.Failure(avatarValidation.Error!);
+        }
+
         var normalizedNow = utcNow.ToUniversalTime();
         var user = new User(
             id,
@@ -116,7 +130,7 @@ public sealed class User : AggregateRoot<UserId>
             displayName,
             email,
             externalAuth,
-            NormalizeAvatarUrl(avatarUrl),
+            avatarValidation.Value,
             role,
             NotificationSettings.Default,
             normalizedNow,
@@ -153,22 +167,57 @@ public sealed class User : AggregateRoot<UserId>
             DisplayName,
             Email,
             Notifications.MarketAndResultNotificationsEnabled,
-            normalizedNow));
+            normalizedNow,
+            AvatarUrl));
 
         return Result.Success();
     }
 
-    public void LinkExternalAuth(ExternalAuthIdentity externalAuth, DateTimeOffset utcNow)
+    public Result LinkExternalAuth(ExternalAuthIdentity externalAuth, DateTimeOffset utcNow)
     {
         ArgumentNullException.ThrowIfNull(externalAuth);
+
+        if (ExternalAuth is not null)
+        {
+            return ExternalAuth == externalAuth
+                ? Result.Success()
+                : Result.Failure(DomainError.Validation(
+                    "externalAuth",
+                    "К профилю уже привязан другой внешний способ авторизации."));
+        }
+
         ExternalAuth = externalAuth;
         UpdatedAtUtc = utcNow.ToUniversalTime();
+        return Result.Success();
     }
 
-    public void ChangeAvatar(string? avatarUrl, DateTimeOffset utcNow)
+    public Result ChangeAvatar(string? avatarUrl, DateTimeOffset utcNow)
     {
-        AvatarUrl = NormalizeAvatarUrl(avatarUrl);
-        UpdatedAtUtc = utcNow.ToUniversalTime();
+        var avatarValidation = ValidateAvatarUrl(avatarUrl);
+        if (avatarValidation.IsFailure)
+        {
+            return Result.Failure(avatarValidation.Error!);
+        }
+
+        var normalizedAvatar = avatarValidation.Value;
+        if (string.Equals(AvatarUrl, normalizedAvatar, StringComparison.Ordinal))
+        {
+            return Result.Success();
+        }
+
+        var normalizedNow = utcNow.ToUniversalTime();
+        AvatarUrl = normalizedAvatar;
+        UpdatedAtUtc = normalizedNow;
+
+        RaiseDomainEvent(new UserProfileUpdatedDomainEvent(
+            Id,
+            DisplayName,
+            Email,
+            Notifications.MarketAndResultNotificationsEnabled,
+            normalizedNow,
+            AvatarUrl));
+
+        return Result.Success();
     }
 
     public bool HasModerationRights()
@@ -181,8 +230,29 @@ public sealed class User : AggregateRoot<UserId>
         return Role == UserRole.Admin;
     }
 
-    private static string? NormalizeAvatarUrl(string? raw)
+    private static Result<string?> ValidateAvatarUrl(string? raw)
     {
-        return string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return Result<string?>.Success(null);
+        }
+
+        var trimmed = raw.Trim();
+        if (trimmed.Length > MaxAvatarUrlLength)
+        {
+            return Result<string?>.Failure(DomainError.Validation(
+                "avatarUrl",
+                $"Ссылка на аватар не должна превышать {MaxAvatarUrlLength} символов."));
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return Result<string?>.Failure(DomainError.Validation(
+                "avatarUrl",
+                "Ссылка на аватар должна быть абсолютным HTTP/HTTPS URL."));
+        }
+
+        return Result<string?>.Success(uri.AbsoluteUri);
     }
 }

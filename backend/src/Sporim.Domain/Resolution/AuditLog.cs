@@ -63,10 +63,16 @@ public sealed class AuditLog : Entity<AuditLogId>
                 "Идентификатор целевого объекта аудита не может быть пустым."));
         }
 
+        if (id.HasValue && id.Value.IsEmpty)
+        {
+            return Result<AuditLog>.Failure(DomainError.Validation("auditLogId",
+                "Идентификатор записи аудита не может быть пустым."));
+        }
+
         var normalizedJson = string.IsNullOrWhiteSpace(detailsJson) ? "{}" : detailsJson.Trim();
 
         return Result<AuditLog>.Success(new AuditLog(
-            id is { IsEmpty: false } ? id.Value : AuditLogId.New(),
+            id ?? AuditLogId.New(),
             actorId,
             action,
             targetType.Trim(),
