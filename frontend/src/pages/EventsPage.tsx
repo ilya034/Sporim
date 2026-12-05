@@ -3,8 +3,6 @@ import { getEvents } from '../api/events'
 import { EventCard } from '../components/EventCard'
 import { EventCardSkeleton } from '../components/EventCardSkeleton'
 import { FilterBar } from '../components/FilterBar'
-import { HeroProof } from '../components/HeroProof'
-import { Icon } from '../components/Icon'
 import type { EventCardItem, EventFilters } from '../types'
 
 const initialFilters: EventFilters = {
@@ -53,24 +51,33 @@ export function EventsPage() {
       <section className="hero">
         <div className="page-container hero-inner">
           <div className="hero-copy">
-            <h1><span>Делай прогнозы.</span>{' '}Доказывай, что был прав</h1>
+            <span className="eyebrow">Проверь свою интуицию</span>
+            <h1>Делай прогнозы.<br />Доказывай, что был прав</h1>
             <p>
               Выбирай исход события, фиксируй мнение и делись пруфом с
               точным временем прогноза
             </p>
-            <div className="hero-actions">
-              <a className="button button-primary" href="#events">Выбрать событие <Icon name="arrow-right" /></a>
-              <span>Проверь свою интуицию</span>
+          </div>
+          <div className="hero-proof" aria-hidden="true">
+            <div className="proof-card proof-card-back" />
+            <div className="proof-card proof-card-front">
+              <span className="proof-label">ПРОГНОЗ ЗАФИКСИРОВАН</span>
+              <strong>Team Spirit победит</strong>
+              <div className="proof-score">
+                <span>Да</span>
+                <b>62%</b>
+              </div>
+              <span className="proof-time">21.11.2026 · 18:42</span>
             </div>
           </div>
-          <HeroProof />
         </div>
       </section>
 
-      <section className="page-container catalog-section" id="events" aria-labelledby="events-title">
+      <section className="page-container catalog-section">
         <div className="section-heading">
           <div>
-            <h2 id="events-title">События</h2>
+            <span className="eyebrow">Актуальные темы</span>
+            <h2>События</h2>
           </div>
           {!isLoading && !error && (
             <span className="result-count">Найдено: {events.length}</span>
@@ -128,6 +135,7 @@ export function EventsPage() {
 
       <section className="how-it-works" id="how-it-works">
         <div className="page-container">
+          <span className="eyebrow">Три шага</span>
           <h2>Как это работает</h2>
           <div className="steps-grid">
             <article>

@@ -22,7 +22,7 @@ export function WalletPage() {
   return (
     <section className="page-container wallet-page">
       <div className="section-heading">
-        <div><h1>Кошелёк</h1></div>
+        <div><span className="eyebrow">Твои игровые баллы</span><h1>Кошелёк</h1></div>
         <button className="button button-ghost" onClick={refresh} disabled={loading}>
           {loading ? 'Обновляем…' : 'Обновить'}
         </button>

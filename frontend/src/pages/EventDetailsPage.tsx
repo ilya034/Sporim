@@ -284,31 +284,10 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
       </div>
 
       <div className="details-layout">
-        <aside className="details-sidebar">
-          <section className="detail-panel">
-            <h2>Как определится результат</h2>
-            <p>{event.resolutionRules}</p>
-          </section>
-
-          {event.resolution && (
-            <section className="detail-panel resolution-panel">
-              <h2>Событие завершено</h2>
-              <p>{event.resolution.factSummary}</p>
-              <span className="resolution-date">
-                Зафиксировано {formatDate(event.resolution.resolvedAt)}
-              </span>
-              {event.resolution.sourceUrl && (
-                <a className="source-link" href={event.resolution.sourceUrl} target="_blank" rel="noreferrer">
-                  Открыть источник <Icon name="arrow-right" size={17} />
-                </a>
-              )}
-            </section>
-          )}
-        </aside>
         <section className="detail-panel outcomes-panel">
           <div className="panel-heading">
+            <span className="eyebrow">Мнение участников</span>
             <h2>Варианты исхода</h2>
-            <p className="section-caption">Мнение участников</p>
           </div>
 
           {review && !event.myPrediction && (pending || isOpen) ? (
@@ -417,6 +396,35 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
             <p className="prediction-error" role="alert">{submissionError}</p>}
         </section>
 
+        <aside className="details-sidebar">
+          <section className="detail-panel">
+            <span className="eyebrow">Условия</span>
+            <h2>Как определится результат</h2>
+            <p>{event.resolutionRules}</p>
+          </section>
+
+          {event.resolution && (
+            <section className="detail-panel resolution-panel">
+              <span className="eyebrow">Официальный результат</span>
+              <h2>Событие завершено</h2>
+              <p>{event.resolution.factSummary}</p>
+              <span className="resolution-date">
+                Зафиксировано {formatDate(event.resolution.resolvedAt)}
+              </span>
+              {event.resolution.sourceUrl && (
+                <a
+                  className="source-link"
+                  href={event.resolution.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Открыть источник
+                  <Icon name="arrow-right" size={17} />
+                </a>
+              )}
+            </section>
+          )}
+        </aside>
       </div>
     </div>
   )
