@@ -106,8 +106,7 @@ export function AccountPage() {
     {error ? <div role="alert">{error} <button className="button button-secondary" onClick={() => setAttempt(value => value + 1)}>Повторить</button></div>
       : !account ? <p role="status">Загружаем профиль…</p>
       : <>
-        <ProfileSettings key={account.id} account={account} />
-        <details className="account-activity"><summary>Баланс и история прогнозов</summary>
+        <details className="account-activity" open><summary>Баланс и история прогнозов</summary>
         <div className="detail-panel">
           <p>Баланс · {account.balance.toLocaleString('ru-RU')} б.</p>
           <div className="favorites-actions"><Link className="card-link" to="/wallet">История операций</Link>
@@ -123,6 +122,7 @@ export function AccountPage() {
               <small>{formatDate(prediction.createdAt)} · {prediction.isWin == null ? 'Ожидает результата' : prediction.isWin ? 'Выигрыш' : 'Проигрыш'}</small>
             </article>)}
         </details>
+        <ProfileSettings key={account.id} account={account} />
       </>}
   </section>
 }

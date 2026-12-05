@@ -118,3 +118,9 @@ src/.vs/config/applicationhost.config
 .idea/
 
 docs/
+
+.DS_Store
+/.agents/skills/impeccable/
+
+# Generated visual and motion review artifacts
+/.impeccable/review/
