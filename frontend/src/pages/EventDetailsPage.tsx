@@ -1,3 +1,4 @@
+import { CancelStake } from '../components/CancelStake'
 import { attemptSlot, readAttempt, PredictionRejected, type PredictionAttempt } from '../api/predictionAttempt'
 import { PredictionReview } from '../components/PredictionReview'
 import '../components/prediction-review.css'
@@ -321,7 +322,7 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
               <legend className="prediction-legend">{canPredict ? 'Выбери исход' : 'Исходы события'}</legend>
               {event.outcomes.map((outcome, index) => {
                 const isWinner = winningOutcomeId === outcome.id
-                const isMine = event.myPrediction?.outcomeId === outcome.id
+                const isMine = !event.myPrediction?.canceledAt && event.myPrediction?.outcomeId === outcome.id
                 const OutcomeContainer = canPredict ? 'label' : 'div'
                 return (
                   <OutcomeContainer
@@ -358,12 +359,15 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
 
             {event.myPrediction ? (
               <div className="panel-note" role="status">
-                <span>Прогноз зафиксирован</span>
+                <span>{event.myPrediction.canceledAt ? 'Ставка отменена' : 'Прогноз зафиксирован'}</span>
+                {event.myPrediction.canceledAt && event.myPrediction.cancellationQuote && (
+                  <small>Возвращено · {event.myPrediction.cancellationQuote.refundAmount} б.</small>
+                )}
                 {event.myPrediction.outcomeTitle} · {event.myPrediction.stakeAmount} б.
                 {event.myPrediction.thesisText && <small>Пояснение · {event.myPrediction.thesisText}</small>}
                 <small>{isDemo ? 'Время в деморежиме' : 'Серверное время'} · <time dateTime={event.myPrediction.createdAt}>
                   {new Date(event.myPrediction.createdAt).toLocaleString('ru-RU')}</time></small>
-                {receiptBalance !== null ? <small>Баланс после отправки · {receiptBalance} б.</small>
+                {receiptBalance !== null ? <small>{event.myPrediction.canceledAt ? 'Баланс после отмены' : 'Баланс после отправки'} · {receiptBalance} б.</small>
                   : wallet && <small>Текущий баланс · {wallet.balance} б.</small>}
                 {event.myPrediction.shortCode && (
                   <small>Код подтверждения · {event.myPrediction.shortCode}</small>
@@ -412,6 +416,14 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
             )}
             {submissionError && <p className="prediction-error" role="alert">{submissionError}</p>}
           </form>
+          )}
+          {event.myPrediction?.cancellationQuote && !event.myPrediction.canceledAt && (
+            <CancelStake event={event} prediction={event.myPrediction} isDemo={isDemo}
+              canCancel={isOpen && !needsLogin} onCanceled={(prediction, balance) => {
+                setEvent({ ...event, myPrediction: prediction })
+                setReceiptBalance(balance)
+                window.dispatchEvent(new Event('sporim:wallet-changed'))
+              }} />
           )}
           {review && !event.myPrediction && (pending || isOpen) && submissionError &&
             <p className="prediction-error" role="alert">{submissionError}</p>}

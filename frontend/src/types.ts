@@ -22,7 +22,15 @@ export interface Outcome {
   consensusPercent: number | null
 }
 
+export interface CancellationQuote {
+  coefficient: number
+  deductionPercent: 20 | 30 | 50
+  refundAmount: number
+}
+
 export interface UserPredictionSummary {
+  canceledAt?: string | null
+  cancellationQuote?: CancellationQuote | null
   thesisText?: string | null
   id: string
   shortCode: string
