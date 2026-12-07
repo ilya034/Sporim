@@ -122,6 +122,4 @@ docs/
 .DS_Store
 /.agents/skills/impeccable/
 /.codex/
-
-# Generated visual and motion review artifacts
-/.impeccable/review/
+/.impeccable/
