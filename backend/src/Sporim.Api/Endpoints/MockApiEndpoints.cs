@@ -192,6 +192,20 @@ public static class MockApiEndpoints
         .WithTags("Predictions")
         .WithSummary("Отправить подтверждённый прогноз на событие (Задача 1, сценарии А1–А6)");
 
+        api.MapPost("/predictions/{predictionId:guid}/cancel", (
+            Guid predictionId,
+            HttpContext httpContext,
+            MockStore store,
+            MockTokenService tokenService) =>
+        {
+            var userId = ResolveOptionalUserId(httpContext, tokenService, store);
+            return userId.HasValue
+                ? ToStoreResult(store.CancelPrediction(predictionId, userId.Value))
+                : ToErrorResult(401, ErrorCode.Unauthorized, "Войдите, чтобы отменить ставку.");
+        })
+        .WithTags("Predictions")
+        .WithSummary("Отменить свою ставку с частичным возвратом игровых баллов");
+
         api.MapGet("/predictions/my", (
             HttpContext httpContext,
             [FromQuery] string? status,

@@ -46,7 +46,13 @@ public sealed record UserPredictionSummaryDto(
     string? ThesisText,
     DateTimeOffset CreatedAt,
     bool? IsWin,
-    long? PayoutAmount);
+    long? PayoutAmount,
+    DateTimeOffset? CanceledAt = null,
+    CancellationQuoteDto? CancellationQuote = null);
+
+public sealed record CancellationQuoteDto(decimal Coefficient, int DeductionPercent, long RefundAmount);
+
+public sealed record CancelPredictionResponse(UserPredictionSummaryDto Prediction, long UpdatedBalance);
 
 public record EventCardItemDto(
     Guid Id,
@@ -141,7 +147,8 @@ public sealed record PublicProofDto(
     DateTimeOffset CreatedAt,
     string? OgImageUrl,
     ResolutionDto? Resolution,
-    bool? IsWin);
+    bool? IsWin,
+    DateTimeOffset? CanceledAt = null);
 
 public sealed record WalletTransactionDto(
     Guid Id,

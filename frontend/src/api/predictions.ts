@@ -1,6 +1,6 @@
 import { attemptSlot, readAttempt, PredictionRejected } from './predictionAttempt'
 import { mockWallet } from '../data/mockWallet'
-import type { EventDetails, UserPredictionSummary } from '../types'
+import type { CancellationQuote, EventDetails, UserPredictionSummary } from '../types'
 import type { WalletSummary } from './wallet'
 
 const demoStorageKey = 'sporim.demo-predictions'
@@ -21,7 +21,8 @@ export function getDemoWallet() {
 }
 
 export function getDemoPrediction(eventId: string) {
-  return readDemoState().predictions[eventId] ?? null
+  const prediction = readDemoState().predictions[eventId]
+  return prediction ? { ...prediction, cancellationQuote: demoCancellationQuote(prediction.stakeAmount) } : null
 }
 
 export function sessionHeaders() {
@@ -77,6 +78,7 @@ export async function submitPrediction(
     const createdAt = new Date().toISOString()
     const prediction: UserPredictionSummary = {
       id: key,
+      cancellationQuote: demoCancellationQuote(request.stake),
       thesisText: request.thesis ?? null,
       shortCode: '',
       proofUrl: '',
@@ -125,4 +127,60 @@ export async function submitPrediction(
     throw new Error(error?.message ?? 'Не удалось отправить прогноз. Попробуй ещё раз')
   }
   return response.json() as Promise<PredictionResponse>
+}
+
+function demoCancellationQuote(stake: number): CancellationQuote | null {
+  if (stake <= 0) return null
+  // The demo uses the same fixed coefficient as the mock API.
+  return { coefficient: 1.8, deductionPercent: 30, refundAmount: Number(BigInt(stake) * 70n / 100n) }
+}
+
+export async function cancelPrediction(event: EventDetails, predictionId: string, isDemo: boolean): Promise<{
+  prediction: UserPredictionSummary
+  updatedBalance: number
+}> {
+  if (isDemo) {
+    const state = readDemoState()
+    const prediction = state.predictions[event.id]
+    if (!prediction || prediction.id !== predictionId) throw new Error('Ставка не найдена')
+    const quote = demoCancellationQuote(prediction.stakeAmount)
+    if (!quote) throw new Error('У прогноза нет ставки')
+    if (!prediction.canceledAt) {
+      if (!acceptsPredictions(event) || prediction.isWin != null) {
+        throw new Error('Срок отмены ставки истёк')
+      }
+      const now = new Date().toISOString()
+      prediction.canceledAt = now
+      if (quote.refundAmount > 0) {
+        state.wallet.balance += quote.refundAmount
+        state.wallet.updatedAt = now
+        state.wallet.transactions.unshift({
+          id: crypto.randomUUID(),
+          amountDelta: quote.refundAmount,
+          reason: 'refund',
+          referenceType: 'prediction',
+          referenceId: prediction.id,
+          description: `Частичный возврат за отмену ставки: ${event.title}`,
+          createdAt: now,
+        })
+      }
+      sessionStorage.setItem(demoStorageKey, JSON.stringify(state))
+    }
+    return { prediction: { ...prediction, cancellationQuote: quote }, updatedBalance: state.wallet.balance }
+  }
+
+  const headers = sessionHeaders()
+  if (!headers) throw new Error('Войдите, чтобы отменить ставку')
+  const response = await fetch(`${baseUrl}/api/v1/predictions/${encodeURIComponent(predictionId)}/cancel`, {
+    method: 'POST',
+    headers,
+    signal: AbortSignal.timeout(15000),
+  })
+  const result = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(result?.message ?? 'Не удалось отменить ставку')
+  if (result?.prediction?.id !== predictionId || !result.prediction.canceledAt
+      || !Number.isSafeInteger(result.updatedBalance) || result.updatedBalance < 0) {
+    throw new Error('Ответ об отмене неполный. Повторите запрос')
+  }
+  return result
 }

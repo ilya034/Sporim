@@ -91,6 +91,8 @@ components:
         - FORBIDDEN
         - EVENT_NOT_FOUND
         - PROOF_NOT_FOUND
+        - PREDICTION_NOT_FOUND
+        - PREDICTION_NOT_CANCELABLE
         - EVENT_CLOSED
         - INSUFFICIENT_BALANCE
         - INVALID_DRAFT_STATE
@@ -166,6 +168,12 @@ components:
       required: [id, shortCode, proofUrl, outcomeId, outcomeTitle, stakeAmount, createdAt]
       description: Сохранённый прогноз текущего пользователя (для отображения в карточке события и после сохранения)
       properties:
+        canceledAt:
+          type: string
+          format: date-time
+          description: Время отмены ставки. Исход и исходное время прогноза сохраняются.
+        cancellationQuote:
+          $ref: '#/components/schemas/CancellationQuoteDto'
         id:
           type: string
           format: uuid
@@ -333,10 +341,39 @@ components:
           description: Флаг того, что вернулся уже ранее сохранённый прогноз (сценарии А5 и А6) без повторного списания баллов
           example: false
 
+    CancellationQuoteDto:
+      type: object
+      required: [coefficient, deductionPercent, refundAmount]
+      properties:
+        coefficient:
+          type: number
+          example: 1.8
+        deductionPercent:
+          type: integer
+          enum: [20, 30, 50]
+        refundAmount:
+          type: integer
+          format: int64
+          minimum: 0
+
+    CancelPredictionResponse:
+      type: object
+      required: [prediction, updatedBalance]
+      properties:
+        prediction:
+          $ref: '#/components/schemas/UserPredictionSummaryDto'
+        updatedBalance:
+          type: integer
+          format: int64
+
     PublicProofDto:
       type: object
       required: [shortCode, author, event, outcomeTitle, stakeAmount, createdAt]
       properties:
+        canceledAt:
+          type: string
+          format: date-time
+          description: Время отмены ставки. Исход и исходное время прогноза сохраняются.
         shortCode:
           type: string
           example: "k9x2mP8q"
@@ -843,6 +880,49 @@ paths:
                 $ref: '#/components/schemas/ApiError'
         '409':
           description: Приём прогнозов закрыт по дедлайну (`EVENT_CLOSED` — сценарий А4)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+
+  /api/v1/predictions/{predictionId}/cancel:
+    post:
+      tags: [Predictions]
+      summary: Отменить свою ставку с частичным возвратом игровых баллов
+      description: >
+        Отмена доступна до закрытия приёма для ставки больше нуля. Коэффициент до 1.5 включительно
+        означает удержание 20%, выше 1.5 и ниже 2 — 30%, от 2 — 50%. Возврат округляется вниз.
+        Повторный запрос возвращает сохранённую отмену без повторного начисления.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: predictionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ставка отменена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelPredictionResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Ставка текущего игрока не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Ставка вне срока отмены или прогноз сделан без ставки
           content:
             application/json:
               schema:

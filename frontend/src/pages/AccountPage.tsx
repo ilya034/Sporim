@@ -119,7 +119,7 @@ export function AccountPage() {
             <article className="detail-panel" key={prediction.id}>
               <Link className="card-link" to={'/events/' + eventId}>{eventTitle}</Link>
               <p>{prediction.outcomeTitle} · {prediction.stakeAmount} б.</p>
-              <small>{formatDate(prediction.createdAt)} · {prediction.isWin == null ? 'Ожидает результата' : prediction.isWin ? 'Выигрыш' : 'Проигрыш'}</small>
+              <small>{formatDate(prediction.createdAt)} · {prediction.canceledAt ? 'Ставка отменена' : prediction.isWin == null ? 'Ожидает результата' : prediction.isWin ? 'Выигрыш' : 'Проигрыш'}</small>
             </article>)}
         </details>
         <ProfileSettings key={account.id} account={account} />

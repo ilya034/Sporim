@@ -88,3 +88,17 @@ test('closed event and insufficient balance are definitive rejections', async ()
       err => err instanceof journal.PredictionRejected && err.closed === (status === 409))
   }
 })
+
+test('demo cancellation credits one refund and preserves the canceled prediction on replay', async () => {
+  const submitted = await api.submitPrediction(event, selection, attempt.key, true)
+  const id = submitted.prediction.id
+  const canceled = await api.cancelPrediction(event, id, true)
+  event.acceptUntil = '2000-01-01T00:00:00Z'
+  const replay = await api.cancelPrediction(event, id, true)
+  assert.deepEqual(replay, canceled)
+  assert.equal(canceled.updatedBalance, submitted.updatedBalance + 105)
+  assert.equal(api.getDemoPrediction(event.id).canceledAt, canceled.prediction.canceledAt)
+  const refunds = api.getDemoWallet().transactions.filter(t => t.reason === 'refund' && t.referenceId === id)
+  assert.equal(refunds.length, 1)
+  assert.equal(refunds[0].amountDelta, 105)
+})
