@@ -8,7 +8,7 @@ const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000').r
 
 interface DemoState {
   wallet: WalletSummary
-  predictions: Record<string, UserPredictionSummary>
+  predictions: Record<string, UserPredictionSummary | UserPredictionSummary[]>
 }
 
 function readDemoState(): DemoState {
@@ -20,9 +20,16 @@ export function getDemoWallet() {
   return readDemoState().wallet
 }
 
-export function getDemoPrediction(eventId: string) {
-  const prediction = readDemoState().predictions[eventId]
-  return prediction ? { ...prediction, cancellationQuote: demoCancellationQuote(prediction.stakeAmount) } : null
+function demoPredictions(state: DemoState, eventId: string): UserPredictionSummary[] {
+  const saved = state.predictions[eventId]
+  return Array.isArray(saved) ? saved : saved ? [saved] : []
+}
+
+export function getDemoPredictions(event: EventDetails) {
+  const predictions = demoPredictions(readDemoState(), event.id).map(prediction => ({
+    ...prediction, cancellationQuote: demoCancellationQuote(prediction.stakeAmount),
+  }))
+  return [...predictions, ...(event.myPrediction ? [event.myPrediction] : [])]
 }
 
 export function sessionHeaders() {
@@ -63,7 +70,8 @@ export async function submitPrediction(
   }
   if (isDemo) {
     const state = readDemoState()
-    const existing = state.predictions[event.id] ?? event.myPrediction
+    const predictions = demoPredictions(state, event.id)
+    const existing = predictions.find(prediction => prediction.id === key)
     if (existing) {
       return { prediction: existing, updatedBalance: state.wallet.balance, isDuplicateReplay: true }
     }
@@ -88,7 +96,7 @@ export async function submitPrediction(
       createdAt,
       isWin: null,
     }
-    state.predictions[event.id] = prediction
+    state.predictions[event.id] = [prediction, ...predictions]
     state.wallet.balance -= request.stake
     state.wallet.updatedAt = createdAt
     if (request.stake > 0) {
@@ -141,8 +149,8 @@ export async function cancelPrediction(event: EventDetails, predictionId: string
 }> {
   if (isDemo) {
     const state = readDemoState()
-    const prediction = state.predictions[event.id]
-    if (!prediction || prediction.id !== predictionId) throw new Error('Ставка не найдена')
+    const prediction = demoPredictions(state, event.id).find(item => item.id === predictionId)
+    if (!prediction) throw new Error('Ставка не найдена')
     const quote = demoCancellationQuote(prediction.stakeAmount)
     if (!quote) throw new Error('У прогноза нет ставки')
     if (!prediction.canceledAt) {

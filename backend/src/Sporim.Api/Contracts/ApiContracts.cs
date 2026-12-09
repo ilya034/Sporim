@@ -81,7 +81,8 @@ public sealed record EventDetailsDto(
     UserPredictionSummaryDto? MyPrediction,
     string Description,
     string ResolutionRules,
-    ResolutionDto? Resolution) : EventCardItemDto(
+    ResolutionDto? Resolution,
+    List<UserPredictionSummaryDto>? MyPredictions = null) : EventCardItemDto(
         Id,
         Slug,
         Category,

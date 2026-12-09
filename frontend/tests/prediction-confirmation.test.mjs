@@ -97,8 +97,24 @@ test('demo cancellation credits one refund and preserves the canceled prediction
   const replay = await api.cancelPrediction(event, id, true)
   assert.deepEqual(replay, canceled)
   assert.equal(canceled.updatedBalance, submitted.updatedBalance + 105)
-  assert.equal(api.getDemoPrediction(event.id).canceledAt, canceled.prediction.canceledAt)
+  assert.equal(api.getDemoPredictions(event)[0].canceledAt, canceled.prediction.canceledAt)
   const refunds = api.getDemoWallet().transactions.filter(t => t.reason === 'refund' && t.referenceId === id)
   assert.equal(refunds.length, 1)
   assert.equal(refunds[0].amountDelta, 105)
+})
+
+test('demo preserves older saves and allows identical bets and another bet after cancellation', async () => {
+  const { prediction: first } = await api.submitPrediction(event, selection, attempt.key, true)
+  const snapshot = JSON.parse(sessionStorage.getItem('sporim.demo-predictions'))
+  snapshot.predictions[event.id] = first
+  sessionStorage.setItem('sporim.demo-predictions', JSON.stringify(snapshot))
+
+  const { prediction: second, updatedBalance } = await api.submitPrediction(event, selection, crypto.randomUUID(), true)
+  assert.equal(updatedBalance, 700)
+  await api.cancelPrediction(event, first.id, true)
+  const { prediction: third } = await api.submitPrediction(event, selection, crypto.randomUUID(), true)
+  const history = api.getDemoPredictions(event)
+  assert.deepEqual(history.map(item => item.id), [third.id, second.id, first.id])
+  assert.ok(history[2].canceledAt)
+  assert.equal(api.getDemoWallet().balance, 655)
 })

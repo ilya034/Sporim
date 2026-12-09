@@ -115,7 +115,7 @@ public sealed class MockApiIntegrationTests
     }
 
     [Fact]
-    public void Predictions_CreatePrediction_HandlesIdempotencyAndPreventsDoubleDeduction_ScenariosA5AndA6()
+    public void Predictions_ReplaysSameKey_AndCreatesAnotherBetForNewKey()
     {
         var store = new MockStore();
         var idempotencyKey = Guid.NewGuid().ToString();
@@ -155,18 +155,19 @@ public sealed class MockApiIntegrationTests
         Assert.Equal(createdTimestamp, retryAttempt.Value.Prediction.CreatedAt);
         Assert.Equal(createdShortCode, retryAttempt.Value.Prediction.ShortCode);
 
-        // Scenario A6: second attempt with a DIFFERENT Idempotency-Key on the same event -> 200 OK, returns existing prediction
         var secondKeyAttempt = store.CreatePrediction(
             eventId: MockStore.GrandFinalEventId,
             userId: MockStore.VanyaUserId,
             idempotencyKeyRaw: Guid.NewGuid().ToString(),
-            request: new CreatePredictionRequest(MockStore.GrandFinalNoOutcomeId, 500));
+            request: request);
 
-        Assert.True(secondKeyAttempt.IsSuccess);
-        Assert.Equal(200, secondKeyAttempt.StatusCode);
-        Assert.True(secondKeyAttempt.Value!.IsDuplicateReplay);
-        Assert.Equal(initialBalance - 250, secondKeyAttempt.Value.UpdatedBalance);
-        Assert.Equal(MockStore.GrandFinalYesOutcomeId, secondKeyAttempt.Value.Prediction.OutcomeId);
+        Assert.Equal(201, secondKeyAttempt.StatusCode);
+        Assert.False(secondKeyAttempt.Value!.IsDuplicateReplay);
+        Assert.Equal(initialBalance - 500, secondKeyAttempt.Value.UpdatedBalance);
+        Assert.NotEqual(firstAttempt.Value.Prediction.Id, secondKeyAttempt.Value.Prediction.Id);
+        var details = store.GetEventDetails(MockStore.GrandFinalEventId, MockStore.VanyaUserId).Value!;
+        Assert.Equal(new[] { secondKeyAttempt.Value.Prediction.Id, firstAttempt.Value.Prediction.Id },
+            details.MyPredictions!.Select(prediction => prediction.Id));
     }
 
     [Fact]

@@ -915,13 +915,10 @@ public sealed class MockStore
                     "Событие не найдено.");
             }
 
-            // Scenarios A5 and A6: check existing prediction by Idempotency-Key OR (userId, eventId) first!
-            var existingByUserAndEvent = _predictions.FirstOrDefault(p =>
-                p.UserId == userId && p.EventId == eventId);
-            var existingByKey = _predictions.FirstOrDefault(p =>
+            // Retry the same submission even if the event has closed or the stake was canceled.
+            var existingPrediction = _predictions.FirstOrDefault(p =>
                 p.IdempotencyKey == idempotencyKey && p.UserId == userId && p.EventId == eventId);
 
-            var existingPrediction = existingByKey ?? existingByUserAndEvent;
             if (existingPrediction is not null)
             {
                 var summary = ToUserPredictionSummaryDto(existingPrediction, ev);
@@ -1793,12 +1790,15 @@ public sealed class MockStore
             MyPrediction: card.MyPrediction,
             Description: ev.Description,
             ResolutionRules: ev.ResolutionRules,
-            Resolution: ev.Resolution);
+            Resolution: ev.Resolution,
+            MyPredictions: _predictions.Where(p => p.EventId == ev.Id && p.UserId == currentUserId)
+                .Reverse().Select(p => ToUserPredictionSummaryDto(p, ev)).ToList());
     }
 
     private (List<OutcomeDto> Outcomes, int ParticipantsCount) ComputeOutcomesAndParticipants(EventEntity ev)
     {
-        var eventPredictions = _predictions.Where(p => p.EventId == ev.Id && p.CanceledAt is null).ToList();
+        var eventPredictions = _predictions.Where(p => p.EventId == ev.Id && p.CanceledAt is null)
+            .GroupBy(p => p.UserId).Select(group => group.Last()).ToList();
         var voteCounts = new Dictionary<Guid, int>();
 
         foreach (var outcome in ev.Outcomes)
@@ -1835,7 +1835,7 @@ public sealed class MockStore
             return null;
         }
 
-        var pred = _predictions.FirstOrDefault(p =>
+        var pred = _predictions.LastOrDefault(p =>
             p.EventId == ev.Id && p.UserId == currentUserId.Value);
 
         return pred is null ? null : ToUserPredictionSummaryDto(pred, ev);

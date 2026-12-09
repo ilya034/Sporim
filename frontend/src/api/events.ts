@@ -1,5 +1,5 @@
 import { mockEvents } from '../data/mockEvents'
-import { acceptsPredictions, getDemoPrediction, sessionHeaders } from './predictions'
+import { acceptsPredictions, getDemoPredictions, sessionHeaders } from './predictions'
 import type {
   EventCatalogResponse,
   EventDetails,
@@ -56,7 +56,8 @@ export async function getEvent(eventId: string): Promise<EventDetails> {
     await mockDelay()
     const event = mockEvents.find((item) => item.id === eventId)
     if (!event) throw new Error('Событие не найдено')
-    return { ...event, myPrediction: getDemoPrediction(eventId) ?? event.myPrediction }
+    const myPredictions = getDemoPredictions(event)
+    return { ...event, myPredictions, myPrediction: myPredictions[0] ?? null }
   }
 
   const response = await fetch(`${API_BASE_URL}/api/v1/events/${eventId}`, { headers: sessionHeaders(), cache: 'no-store' })
