@@ -35,6 +35,11 @@ public sealed class StakeCancellationTests
         Assert.Equal(70L, canceled.Prediction.CancellationQuote!.RefundAmount);
         Assert.Equal(created.UpdatedBalance + 70, canceled.UpdatedBalance);
 
+        var second = store.CreatePrediction(eventId, user, Guid.NewGuid().ToString(),
+            new CreatePredictionRequest(outcomeId, 100)).Value!;
+        Assert.NotEqual(id, second.Prediction.Id);
+        Assert.Equal(canceled.UpdatedBalance - 100, second.UpdatedBalance);
+
         var resolved = store.ResolveEvent(MockStore.ModeratorUserId, eventId,
             new ResolveEventRequest(outcomeId, "Событие завершилось победой выбранной команды.", null));
         Assert.True(resolved.IsSuccess);
@@ -42,9 +47,9 @@ public sealed class StakeCancellationTests
         Assert.Equal(canceled.Prediction.CanceledAt, replay.Prediction.CanceledAt);
         Assert.Equal(created.Prediction.CreatedAt, replay.Prediction.CreatedAt);
         Assert.Null(replay.Prediction.IsWin);
-        Assert.Equal(canceled.UpdatedBalance, replay.UpdatedBalance);
+        Assert.Equal(second.UpdatedBalance + 180, replay.UpdatedBalance);
         var wallet = store.GetWallet(user).Value!;
-        Assert.Equal(canceled.UpdatedBalance, wallet.Balance);
+        Assert.Equal(replay.UpdatedBalance, wallet.Balance);
         Assert.Single(wallet.Transactions, t =>
             t.Reason == LedgerReason.Refund && t.ReferenceId == id && t.AmountDelta == 70);
     }

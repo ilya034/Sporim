@@ -259,6 +259,7 @@ components:
           items:
             $ref: '#/components/schemas/OutcomeDto'
         myPrediction:
+          description: Последний прогноз текущего игрока на событие.
           $ref: '#/components/schemas/UserPredictionSummaryDto'
           nullable: true
 
@@ -268,6 +269,11 @@ components:
         - type: object
           required: [description, resolutionRules]
           properties:
+            myPredictions:
+              type: array
+              description: Прогнозы текущего игрока на событие, от новых к старым, включая отменённые.
+              items:
+                $ref: '#/components/schemas/UserPredictionSummaryDto'
             description:
               type: string
               example: "Финальный матч международного турнира по киберспорту. Команда A vs Команда B. Формат — до 3 побед (Bo5)."
@@ -840,7 +846,8 @@ paths:
       summary: Отправить подтверждённый прогноз на событие (Задача 1, сценарии А1–А6)
       description: |
         Атомарно списывает игровые баллы в `ledger`/`wallets` и фиксирует прогноз в `predictions` с серверным временем `clock_timestamp()`.
-        - Если прогноз с таким `Idempotency-Key` или парой `(user_id, event_id)` уже существует (сценарии А5 при обрыве связи и А6 при повторной отправке), сервер **не списывает баллы повторно** и **не перезаписывает время**, а возвращает `200 OK` с флагом `isDuplicateReplay: true` и исходным прогнозом.
+        - Повтор запроса с тем же `Idempotency-Key` для того же игрока и события возвращает исходный прогноз с `200 OK` и `isDuplicateReplay: true` без повторного списания.
+        - Новый ключ позволяет зафиксировать ещё один прогноз на то же событие, включая случай отмены предыдущей ставки.
         - Если срок `acceptUntil` истёк до или во время запроса (сценарий А4), возвращается `409 Conflict` с кодом `EVENT_CLOSED`.
       security:
         - BearerAuth: []

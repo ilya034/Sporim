@@ -57,6 +57,7 @@ export interface EventCardItem {
 }
 
 export interface EventDetails extends EventCardItem {
+  myPredictions?: UserPredictionSummary[]
   description: string
   resolutionRules: string
   resolution: {

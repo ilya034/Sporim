@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { getDemoWallet, getDemoPrediction, sessionHeaders } from '../api/predictions'
+import { getDemoWallet, getDemoPredictions, sessionHeaders } from '../api/predictions'
 import { mockEvents } from '../data/mockEvents'
 import { categoryLabels, formatDate } from '../utils/formatters'
 import type { EventCategory, EventStatus, UserPredictionSummary } from '../types'
@@ -55,16 +55,13 @@ function summarize(history: Entry[]): AccountStats {
 
 async function loadAccount(signal: AbortSignal): Promise<Account> {
   if (import.meta.env.VITE_USE_MOCK_API !== 'false') {
-    const history = mockEvents.flatMap(event => {
-      const prediction = getDemoPrediction(event.id) ?? event.myPrediction
-      return prediction ? [{
-        eventId: event.id,
-        eventTitle: event.title,
-        eventCategory: event.category,
-        eventStatus: event.status,
-        prediction,
-      }] : []
-    })
+    const history = mockEvents.flatMap(event => getDemoPredictions(event).map(prediction => ({
+      eventId: event.id,
+      eventTitle: event.title,
+      eventCategory: event.category,
+      eventStatus: event.status,
+      prediction,
+    })))
     return {
       id: 'demo',
       displayName: 'Демо-профиль',
