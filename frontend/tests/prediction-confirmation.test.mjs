@@ -27,7 +27,7 @@ beforeEach(() => {
   store.clear()
   sessionStorage.setItem('sporim.accessToken', 'test-account')
   event = { id: 'event-A', title: 'Событие', status: 'open', myPrediction: null,
-    acceptUntil: '2099-12-31T12:00:00Z', outcomes: [{ id: 'yes', title: 'Да' }] }
+    acceptUntil: '2099-12-31T12:00:00Z', outcomes: [{ id: 'yes', title: 'Да', consensusPercent: 56 }] }
 })
 after(async () => {
   globalThis.fetch = originalFetch
@@ -117,4 +117,15 @@ test('demo preserves older saves and allows identical bets and another bet after
   assert.deepEqual(history.map(item => item.id), [third.id, second.id, first.id])
   assert.ok(history[2].canceledAt)
   assert.equal(api.getDemoWallet().balance, 655)
+})
+
+test('demo uses reciprocal odds and refunds from the locked coefficient', async () => {
+  event.outcomes[0].consensusPercent = 29
+  const { prediction } = await api.submitPrediction(event, { ...selection, stake: 100 }, attempt.key, true)
+  assert.equal(prediction.coefficient, 3.45)
+  assert.equal(api.demoCoefficient({ consensusPercent: 0 }, 2), 20)
+  assert.equal(api.demoCoefficient({ consensusPercent: null }, 2), 2)
+  event.outcomes[0].consensusPercent = 71
+  const canceled = await api.cancelPrediction(event, prediction.id, true)
+  assert.equal(canceled.prediction.cancellationQuote.refundAmount, 50)
 })

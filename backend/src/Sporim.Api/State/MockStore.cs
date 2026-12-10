@@ -985,6 +985,14 @@ public sealed class MockStore
                     });
             }
 
+            var coefficient = ComputeOutcomesAndParticipants(ev).Outcomes
+                .First(item => item.Id == request.OutcomeId).Coefficient;
+            if (request.ExpectedCoefficient is { } expected && expected != coefficient)
+            {
+                return StoreResult<CreatePredictionResponse>.Fail(
+                    409, ErrorCode.CoefficientChanged, "Коэффициент изменился. Проверьте его и подтвердите ставку заново.");
+            }
+
             // Atomic balance deduction, ledger entry, and prediction creation
             user.Balance -= request.Stake;
             user.WalletUpdatedAt = now;
@@ -998,6 +1006,7 @@ public sealed class MockStore
                 EventId = ev.Id,
                 OutcomeId = outcome!.Id,
                 StakeAmount = request.Stake,
+                Coefficient = coefficient,
                 EstimatedProbability = request.EstimatedProbability,
                 ThesisText = string.IsNullOrWhiteSpace(request.Thesis) ? null : request.Thesis.Trim(),
                 IdempotencyKey = idempotencyKey,
@@ -1821,7 +1830,9 @@ public sealed class MockStore
                     Code: o.Code,
                     Title: o.Title,
                     SortOrder: o.SortOrder,
-                    ConsensusPercent: consensus);
+                    ConsensusPercent: consensus,
+                    Coefficient: Math.Round(100m / Math.Max(5m, (decimal?)consensus ?? 100m / ev.Outcomes.Count),
+                        2, MidpointRounding.AwayFromZero));
             })
             .ToList();
 
@@ -1859,7 +1870,8 @@ public sealed class MockStore
             CanceledAt: pred.CanceledAt,
             CancellationQuote: pred.StakeAmount > 0 && !pred.IsWin.HasValue
                 ? StakeCancellation.Quote(pred.StakeAmount, pred.Coefficient)
-                : null);
+                : null,
+            Coefficient: pred.Coefficient);
     }
 
     private UserProfileDto ToUserProfileDto(UserEntity user, bool portfolioMode)

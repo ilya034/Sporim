@@ -162,11 +162,12 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
     }
 
     if (!slot || review) return
+    const expectedCoefficient = currentEvent.outcomes.find(item => item.id === outcomeId)?.coefficient
     const explanation = thesis.trim()
     setSubmissionError('')
     setReview({
       key: crypto.randomUUID(),
-      body: { outcomeId, stake, ...(explanation && { thesis: explanation }) },
+      body: { outcomeId, stake, expectedCoefficient, ...(explanation && { thesis: explanation }) },
     })
   }
 
@@ -213,7 +214,10 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
         sessionStorage.removeItem(slot)
         setReview(null)
         setPending(false)
-        if (cause instanceof PredictionRejected && cause.closed) setDeadlinePassed(true)
+        if (cause instanceof PredictionRejected) {
+          if (cause.closed) setDeadlinePassed(true)
+          if (cause.coefficientChanged) setRequestKey(value => value + 1)
+        }
         window.dispatchEvent(new Event('sporim:wallet-changed'))
       }
       if (cause instanceof DOMException && cause.name === 'TimeoutError') {
@@ -229,14 +233,7 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
     }
   }
   function updatePrediction(prediction: UserPredictionSummary, balance: number) {
-    setEvent(previous => {
-      const current = previous ?? currentEvent
-      const list = current.myPredictions ?? (current.myPrediction ? [current.myPrediction] : [])
-      const next = list.some(item => item.id === prediction.id)
-        ? list.map(item => item.id === prediction.id ? prediction : item)
-        : [prediction, ...list]
-      return { ...current, myPrediction: next[0], myPredictions: next }
-    })
+    setRequestKey(value => value + 1)
     setReceipt({ id: prediction.id, balance })
     window.dispatchEvent(new Event('sporim:wallet-changed'))
   }
@@ -342,6 +339,9 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
                       <span>{outcome.code === 'YES' ? 'Да' : 'Нет'}</span>
                       <div>
                         <h3>{outcome.title}</h3>
+                        {isOpen && outcome.coefficient !== undefined && (
+                          <small>Коэффициент {outcome.coefficient.toLocaleString('ru-RU', { minimumFractionDigits: 2 })}</small>
+                        )}
                         {isMine && <small>Есть активный прогноз</small>}
                         {isWinner && <small><Icon name="check" size={15} /> Победивший исход</small>}
                       </div>
@@ -410,6 +410,12 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
                       <small>Возвращено · {prediction.cancellationQuote.refundAmount} б.</small>
                     )}
                     {prediction.outcomeTitle} · {prediction.stakeAmount} б.
+                    {prediction.coefficient !== undefined && (
+                      <small>Коэффициент ставки · {prediction.coefficient.toLocaleString('ru-RU', { minimumFractionDigits: 2 })}</small>
+                    )}
+                    {prediction.isWin === true && prediction.payoutAmount !== undefined && (
+                      <small>Выплачено · {prediction.payoutAmount} б.</small>
+                    )}
                     {prediction.thesisText && <small>Пояснение · {prediction.thesisText}</small>}
                     <small>{isDemo ? 'Время в деморежиме' : 'Серверное время'} · <time dateTime={prediction.createdAt}>
                       {new Date(prediction.createdAt).toLocaleString('ru-RU')}</time></small>

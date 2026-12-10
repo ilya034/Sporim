@@ -1,6 +1,6 @@
-import { attemptSlot, readAttempt, PredictionRejected } from './predictionAttempt'
+import { attemptSlot, readAttempt, PredictionRejected, type PredictionBody } from './predictionAttempt'
 import { mockWallet } from '../data/mockWallet'
-import type { CancellationQuote, EventDetails, UserPredictionSummary } from '../types'
+import type { CancellationQuote, EventDetails, Outcome, UserPredictionSummary } from '../types'
 import type { WalletSummary } from './wallet'
 
 const demoStorageKey = 'sporim.demo-predictions'
@@ -27,7 +27,7 @@ function demoPredictions(state: DemoState, eventId: string): UserPredictionSumma
 
 export function getDemoPredictions(event: EventDetails) {
   const predictions = demoPredictions(readDemoState(), event.id).map(prediction => ({
-    ...prediction, cancellationQuote: demoCancellationQuote(prediction.stakeAmount),
+    ...prediction, cancellationQuote: demoCancellationQuote(prediction.stakeAmount, prediction.coefficient),
   }))
   return [...predictions, ...(event.myPrediction ? [event.myPrediction] : [])]
 }
@@ -41,10 +41,9 @@ export function acceptsPredictions(event: EventDetails) {
   return event.status === 'open' && Date.parse(event.acceptUntil) > Date.now()
 }
 
-interface PredictionRequest {
-  thesis?: string
-  outcomeId: string
-  stake: number
+export function demoCoefficient(outcome: Outcome, outcomeCount: number) {
+  const percent = outcome.consensusPercent ?? 100 / outcomeCount
+  return Math.round(10000 / Math.max(5, percent)) / 100
 }
 
 interface PredictionResponse {
@@ -55,7 +54,7 @@ interface PredictionResponse {
 
 export async function submitPrediction(
   event: EventDetails,
-  request: PredictionRequest,
+  request: PredictionBody,
   key: string,
   isDemo: boolean,
 ): Promise<PredictionResponse> {
@@ -83,10 +82,12 @@ export async function submitPrediction(
     }
     if (request.stake > state.wallet.balance) throw new Error('Недостаточно баллов')
 
+    const coefficient = demoCoefficient(outcome, event.outcomes.length)
     const createdAt = new Date().toISOString()
     const prediction: UserPredictionSummary = {
       id: key,
-      cancellationQuote: demoCancellationQuote(request.stake),
+      coefficient,
+      cancellationQuote: demoCancellationQuote(request.stake, coefficient),
       thesisText: request.thesis ?? null,
       shortCode: '',
       proofUrl: '',
@@ -127,6 +128,9 @@ export async function submitPrediction(
     if (response.status === 409 && error?.code === 'EVENT_CLOSED') {
       throw new PredictionRejected('Приём прогнозов уже закрыт', true)
     }
+    if (response.status === 409 && error?.code === 'COEFFICIENT_CHANGED') {
+      throw new PredictionRejected('Коэффициент изменился. Проверьте его и подтвердите ставку заново.', false, true)
+    }
     if ([400, 403, 404, 422].includes(response.status)) {
       throw new PredictionRejected(error?.message ?? 'Сервер отклонил прогноз')
     }
@@ -137,10 +141,11 @@ export async function submitPrediction(
   return response.json() as Promise<PredictionResponse>
 }
 
-function demoCancellationQuote(stake: number): CancellationQuote | null {
+function demoCancellationQuote(stake: number, coefficient = 1.8): CancellationQuote | null {
   if (stake <= 0) return null
-  // The demo uses the same fixed coefficient as the mock API.
-  return { coefficient: 1.8, deductionPercent: 30, refundAmount: Number(BigInt(stake) * 70n / 100n) }
+  const deductionPercent = coefficient <= 1.5 ? 20 : coefficient < 2 ? 30 : 50
+  const refundAmount = Number(BigInt(stake) * BigInt(100 - deductionPercent) / 100n)
+  return { coefficient, deductionPercent, refundAmount }
 }
 
 export async function cancelPrediction(event: EventDetails, predictionId: string, isDemo: boolean): Promise<{
@@ -151,7 +156,7 @@ export async function cancelPrediction(event: EventDetails, predictionId: string
     const state = readDemoState()
     const prediction = demoPredictions(state, event.id).find(item => item.id === predictionId)
     if (!prediction) throw new Error('Ставка не найдена')
-    const quote = demoCancellationQuote(prediction.stakeAmount)
+    const quote = demoCancellationQuote(prediction.stakeAmount, prediction.coefficient)
     if (!quote) throw new Error('У прогноза нет ставки')
     if (!prediction.canceledAt) {
       if (!acceptsPredictions(event) || prediction.isWin != null) {

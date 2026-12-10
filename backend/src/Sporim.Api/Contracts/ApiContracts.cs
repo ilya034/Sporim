@@ -27,7 +27,8 @@ public sealed record OutcomeDto(
     string Code,
     string Title,
     int SortOrder,
-    double? ConsensusPercent);
+    double? ConsensusPercent,
+    decimal Coefficient);
 
 public sealed record ResolutionDto(
     Guid WinningOutcomeId,
@@ -48,7 +49,8 @@ public sealed record UserPredictionSummaryDto(
     bool? IsWin,
     long? PayoutAmount,
     DateTimeOffset? CanceledAt = null,
-    CancellationQuoteDto? CancellationQuote = null);
+    CancellationQuoteDto? CancellationQuote = null,
+    decimal? Coefficient = null);
 
 public sealed record CancellationQuoteDto(decimal Coefficient, int DeductionPercent, long RefundAmount);
 
@@ -105,7 +107,8 @@ public sealed record CreatePredictionRequest(
     Guid OutcomeId,
     long Stake,
     string? Thesis = null,
-    int? EstimatedProbability = null);
+    int? EstimatedProbability = null,
+    decimal? ExpectedCoefficient = null);
 
 public sealed record CreatePredictionResponse(
     UserPredictionSummaryDto Prediction,
