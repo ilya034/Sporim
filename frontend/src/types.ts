@@ -20,6 +20,7 @@ export interface Outcome {
   title: string
   sortOrder: number
   consensusPercent: number | null
+  coefficient?: number
 }
 
 export interface CancellationQuote {
@@ -29,6 +30,7 @@ export interface CancellationQuote {
 }
 
 export interface UserPredictionSummary {
+  coefficient?: number
   canceledAt?: string | null
   cancellationQuote?: CancellationQuote | null
   thesisText?: string | null
@@ -40,6 +42,7 @@ export interface UserPredictionSummary {
   stakeAmount: number
   createdAt: string
   isWin: boolean | null
+  payoutAmount?: number
 }
 
 export interface EventCardItem {

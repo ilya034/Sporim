@@ -171,6 +171,27 @@ public sealed class MockApiIntegrationTests
     }
 
     [Fact]
+    public void Predictions_RejectsStaleCoefficientWithoutDeductingBalance()
+    {
+        var store = new MockStore();
+        var user = MockStore.VanyaUserId;
+        var eventId = MockStore.GrandFinalEventId;
+        var outcomeId = MockStore.GrandFinalNoOutcomeId;
+        var originalQuote = store.GetEventDetails(eventId, user).Value!.Outcomes.Single(o => o.Id == outcomeId).Coefficient;
+        Assert.Equal(2.84m, originalQuote);
+
+        Assert.True(store.CreatePrediction(eventId, MockStore.ArtemUserId, Guid.NewGuid().ToString(),
+            new CreatePredictionRequest(outcomeId, 100)).IsSuccess);
+
+        var startingBalance = store.GetWallet(user).Value!.Balance;
+        var stale = store.CreatePrediction(eventId, user, Guid.NewGuid().ToString(),
+            new CreatePredictionRequest(outcomeId, 100, ExpectedCoefficient: originalQuote));
+        Assert.Equal(409, stale.StatusCode);
+        Assert.Equal(ErrorCode.CoefficientChanged, stale.Error!.Code);
+        Assert.Equal(startingBalance, store.GetWallet(user).Value!.Balance);
+    }
+
+    [Fact]
     public void Predictions_CreatePrediction_Returns409EventClosedWhenDeadlinePassed_ScenarioA4()
     {
         var store = new MockStore();
@@ -318,7 +339,10 @@ public sealed class MockApiIntegrationTests
         Assert.True(predResult.IsSuccess);
         var balanceAfterStake = predResult.Value!.UpdatedBalance;
 
-        // Moderator resolves event -> Vanya receives payout (100 * 1.8 = 180)
+        Assert.Equal(2m, predResult.Value.Prediction.Coefficient);
+        Assert.Equal(1m, store.GetEventDetails(draftId, null).Value!.Outcomes[0].Coefficient);
+
+        // A new quote does not change the first bet's payout (100 * 2 = 200).
         var resolveResult = store.ResolveEvent(
             MockStore.ModeratorUserId,
             draftId,
@@ -332,10 +356,10 @@ public sealed class MockApiIntegrationTests
         Assert.NotNull(resolveResult.Value.Resolution);
 
         var walletAfterResolve = store.GetWallet(MockStore.VanyaUserId).Value!;
-        Assert.Equal(balanceAfterStake + 180, walletAfterResolve.Balance);
+        Assert.Equal(balanceAfterStake + 200, walletAfterResolve.Balance);
         Assert.Contains(walletAfterResolve.Transactions, t =>
             t.Reason == LedgerReason.PredictionPayout &&
             t.ReferenceId == draftId &&
-            t.AmountDelta == 180);
+            t.AmountDelta == 200);
     }
 }

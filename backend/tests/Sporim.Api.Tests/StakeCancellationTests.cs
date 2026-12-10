@@ -47,7 +47,7 @@ public sealed class StakeCancellationTests
         Assert.Equal(canceled.Prediction.CanceledAt, replay.Prediction.CanceledAt);
         Assert.Equal(created.Prediction.CreatedAt, replay.Prediction.CreatedAt);
         Assert.Null(replay.Prediction.IsWin);
-        Assert.Equal(second.UpdatedBalance + 180, replay.UpdatedBalance);
+        Assert.Equal(second.UpdatedBalance + 154, replay.UpdatedBalance);
         var wallet = store.GetWallet(user).Value!;
         Assert.Equal(replay.UpdatedBalance, wallet.Balance);
         Assert.Single(wallet.Transactions, t =>

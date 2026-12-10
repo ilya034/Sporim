@@ -112,6 +112,9 @@ public enum ErrorCode
     [JsonStringEnumMemberName("PREDICTION_NOT_CANCELABLE")]
     PredictionNotCancelable,
 
+    [JsonStringEnumMemberName("COEFFICIENT_CHANGED")]
+    CoefficientChanged,
+
     [JsonStringEnumMemberName("EVENT_CLOSED")]
     EventClosed,
 

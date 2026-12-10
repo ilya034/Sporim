@@ -10,12 +10,19 @@ interface ReviewProps {
 }
 
 export function PredictionReview({ attempt, outcome, pending, busy, onEdit, onConfirm }: ReviewProps) {
+  const { expectedCoefficient, stake } = attempt.body
+  const payout = expectedCoefficient === undefined ? null
+    : Number((BigInt(stake) * BigInt(Math.round(expectedCoefficient * 100)) + 50n) / 100n)
   return (
     <section className="panel-note prediction-review" aria-label="Подтверждение прогноза">
       <h3>{pending ? 'Проверка отправленного прогноза' : 'Проверь свой прогноз'}</h3>
       <dl>
         <dt>Исход</dt><dd>{outcome}</dd>
         <dt>Ставка</dt><dd>{attempt.body.stake} б.</dd>
+        {expectedCoefficient !== undefined && <>
+          <dt>Коэффициент</dt><dd>{expectedCoefficient.toLocaleString('ru-RU', { minimumFractionDigits: 2 })}</dd>
+          <dt>Выплата при выигрыше</dt><dd>{payout} б.</dd>
+        </>}
         {attempt.body.thesis && <><dt>Пояснение</dt><dd>{attempt.body.thesis}</dd></>}
       </dl>
       <small>{pending
