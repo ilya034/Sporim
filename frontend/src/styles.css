@@ -467,6 +467,17 @@ main {
 }
 @keyframes proof-check { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
 
+.catalog-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 32px;
+  font-variant-numeric: tabular-nums;
+}
+.catalog-pagination button:disabled { opacity: .5; cursor: default; transform: none; }
+
 .catalog-section {
   padding-block: var(--space-12) 72px;
 }

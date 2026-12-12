@@ -9,11 +9,14 @@ import type {
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') ?? 'http://localhost:5000'
 const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== 'false'
+const PAGE_SIZE = 20
 
 const mockDelay = () => new Promise((resolve) => window.setTimeout(resolve, 350))
 
 export async function getEvents(
   filters: EventFilters,
+  page = 1,
+  signal?: AbortSignal,
 ): Promise<EventCatalogResponse> {
   if (USE_MOCK_API) {
     await mockDelay()
@@ -31,19 +34,21 @@ export async function getEvents(
     })
 
     return {
-      items,
+      items: items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
       total: items.length,
-      page: 1,
-      pageSize: 20,
+      page,
+      pageSize: PAGE_SIZE,
     }
   }
 
   const params = new URLSearchParams()
+  params.set('page', String(page))
+  params.set('pageSize', String(PAGE_SIZE))
   if (filters.search.trim()) params.set('search', filters.search.trim())
   if (filters.category !== 'all') params.set('category', filters.category)
   if (filters.onlyActive) params.set('onlyActive', 'true')
 
-  const response = await fetch(`${API_BASE_URL}/api/v1/events?${params}`)
+  const response = await fetch(`${API_BASE_URL}/api/v1/events?${params}`, { signal })
   if (!response.ok) {
     throw new Error('Не удалось загрузить события')
   }
