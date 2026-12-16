@@ -6,7 +6,7 @@ namespace Sporim.Infrastructure.Persistence.DesignTime;
 public sealed class SporimDbContextFactory : IDesignTimeDbContextFactory<SporimDbContext>
 {
     private const string DefaultDesignTimeConnectionString =
-        "Host=localhost;Port=5432;Database=sporim;Username=postgres;Password=postgres";
+        "Host=localhost;Port=5432;Database=sporim;Username=postgres";
 
     public SporimDbContext CreateDbContext(string[] args)
     {
