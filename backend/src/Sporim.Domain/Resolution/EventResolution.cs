@@ -87,4 +87,46 @@ public sealed class EventResolution : AggregateRoot<ResolutionId>
 
         return Result<EventResolution>.Success(resolution);
     }
+
+    public static EventResolution Rehydrate(
+        ResolutionId id,
+        EventId eventId,
+        OutcomeId winningOutcomeId,
+        FactSummary factSummary,
+        ProofSourceUrl? sourceUrl,
+        UserId resolvedBy,
+        DateTimeOffset resolvedAtUtc)
+    {
+        if (id.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор резолюции не может быть пустым.", nameof(id));
+        }
+
+        if (eventId.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор события не может быть пустым.", nameof(eventId));
+        }
+
+        if (winningOutcomeId.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор победного исхода не может быть пустым.",
+                nameof(winningOutcomeId));
+        }
+
+        ArgumentNullException.ThrowIfNull(factSummary);
+
+        if (resolvedBy.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор модератора не может быть пустым.", nameof(resolvedBy));
+        }
+
+        return new EventResolution(
+            id,
+            eventId,
+            winningOutcomeId,
+            factSummary,
+            sourceUrl,
+            resolvedBy,
+            resolvedAtUtc);
+    }
 }

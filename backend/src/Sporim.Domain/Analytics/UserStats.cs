@@ -63,6 +63,63 @@ public sealed class UserStats : AggregateRoot<UserId>
             utcNow));
     }
 
+    public static UserStats Rehydrate(
+        UserId userId,
+        int totalPredictions,
+        int resolvedPredictions,
+        int winsCount,
+        WinRate winRate,
+        BrierScore? brierScore,
+        WinStreak streak,
+        PlayerRank rank,
+        DateTimeOffset updatedAtUtc,
+        IEnumerable<PredictionId>? countedPredictionIds = null)
+    {
+        if (userId.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор пользователя не может быть пустым.", nameof(userId));
+        }
+
+        if (totalPredictions < 0 || resolvedPredictions < 0 || winsCount < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(totalPredictions),
+                "Счётчики статистики не могут быть отрицательными.");
+        }
+
+        if (totalPredictions < resolvedPredictions || resolvedPredictions < winsCount)
+        {
+            throw new ArgumentException("Нарушена согласованность счётчиков статистики пользователя.");
+        }
+
+        if (brierScore.HasValue && !brierScore.Value.IsValid)
+        {
+            throw new ArgumentOutOfRangeException(nameof(brierScore), "Brier Score должен быть в диапазоне от 0 до 1.");
+        }
+
+        if (!Enum.IsDefined(rank))
+        {
+            throw new ArgumentOutOfRangeException(nameof(rank), "Указан неизвестный ранг игрока.");
+        }
+
+        var stats = new UserStats(
+            userId,
+            totalPredictions,
+            resolvedPredictions,
+            winsCount,
+            winRate,
+            brierScore,
+            streak,
+            rank,
+            updatedAtUtc);
+
+        if (countedPredictionIds is not null)
+        {
+            stats._countedPredictionIds.UnionWith(countedPredictionIds.Where(id => !id.IsEmpty));
+        }
+
+        return stats;
+    }
+
     public Result RecordPredictionPlaced(PredictionId predictionId, DateTimeOffset utcNow)
     {
         if (predictionId.IsEmpty)

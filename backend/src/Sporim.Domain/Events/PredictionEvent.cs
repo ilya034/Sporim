@@ -110,6 +110,66 @@ public sealed class PredictionEvent : AggregateRoot<EventId>
             utcNow);
     }
 
+    public static PredictionEvent Rehydrate(
+        EventId id,
+        EventSlug slug,
+        UserId creatorId,
+        EventCategory category,
+        EventTitle title,
+        string description,
+        string resolutionRules,
+        EventStatus status,
+        EventSchedule schedule,
+        IReadOnlyCollection<EventOutcome> outcomes,
+        DateTimeOffset createdAtUtc,
+        string? moderatorComment = null)
+    {
+        if (id.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор события не может быть пустым.", nameof(id));
+        }
+
+        if (creatorId.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор автора события не может быть пустым.", nameof(creatorId));
+        }
+
+        ArgumentNullException.ThrowIfNull(slug);
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(schedule);
+        ArgumentNullException.ThrowIfNull(outcomes);
+
+        if (!Enum.IsDefined(category))
+        {
+            throw new ArgumentOutOfRangeException(nameof(category), "Указана неизвестная категория события.");
+        }
+
+        if (!Enum.IsDefined(status))
+        {
+            throw new ArgumentOutOfRangeException(nameof(status), "Указан неизвестный статус события.");
+        }
+
+        if (outcomes.Count < MinimumOutcomesCount)
+        {
+            throw new ArgumentException($"Событие должно содержать минимум {MinimumOutcomesCount} варианта исхода.",
+                nameof(outcomes));
+        }
+
+        return new PredictionEvent(
+            id,
+            slug,
+            creatorId,
+            category,
+            title,
+            description,
+            resolutionRules,
+            status,
+            schedule,
+            outcomes,
+            createdAtUtc,
+            moderatorComment);
+    }
+
     private static Result<PredictionEvent> CreateInternal(
         EventId id,
         EventSlug slug,

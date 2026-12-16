@@ -59,6 +59,42 @@ public sealed class ProofMediaMetadata : AggregateRoot<PredictionId>
             null));
     }
 
+    public static ProofMediaMetadata Rehydrate(
+        PredictionId predictionId,
+        ShortCode shortCode,
+        Uri? ogImageUrl,
+        int renderVersion,
+        MediaRenderStatus status,
+        string? failureReason,
+        DateTimeOffset? renderedAtUtc)
+    {
+        if (predictionId.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор прогноза не может быть пустым.", nameof(predictionId));
+        }
+
+        ArgumentNullException.ThrowIfNull(shortCode);
+
+        if (renderVersion < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(renderVersion), "Версия рендера должна быть не меньше 1.");
+        }
+
+        if (!Enum.IsDefined(status))
+        {
+            throw new ArgumentOutOfRangeException(nameof(status), "Указан неизвестный статус рендера медиа.");
+        }
+
+        return new ProofMediaMetadata(
+            predictionId,
+            shortCode,
+            ogImageUrl,
+            renderVersion,
+            status,
+            failureReason,
+            renderedAtUtc?.ToUniversalTime());
+    }
+
     public Result MarkReady(Uri ogImageUrl, DateTimeOffset utcNow)
     {
         ArgumentNullException.ThrowIfNull(ogImageUrl);

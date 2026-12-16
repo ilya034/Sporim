@@ -120,4 +120,62 @@ public sealed class Prediction : AggregateRoot<PredictionId>
 
         return Result<Prediction>.Success(prediction);
     }
+
+    public static Prediction Rehydrate(
+        PredictionId id,
+        ShortCode shortCode,
+        UserId userId,
+        EventId eventId,
+        OutcomeId outcomeId,
+        Points stakeAmount,
+        EstimatedProbability? estimatedProbability,
+        ThesisText? thesis,
+        IdempotencyKey idempotencyKey,
+        DateTimeOffset createdAtUtc)
+    {
+        if (id.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор прогноза не может быть пустым.", nameof(id));
+        }
+
+        ArgumentNullException.ThrowIfNull(shortCode);
+
+        if (userId.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор пользователя не может быть пустым.", nameof(userId));
+        }
+
+        if (eventId.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор события не может быть пустым.", nameof(eventId));
+        }
+
+        if (outcomeId.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор исхода не может быть пустым.", nameof(outcomeId));
+        }
+
+        if (idempotencyKey.IsEmpty)
+        {
+            throw new ArgumentException("Ключ идемпотентности не может быть пустым.", nameof(idempotencyKey));
+        }
+
+        if (estimatedProbability.HasValue && !estimatedProbability.Value.IsValid)
+        {
+            throw new ArgumentOutOfRangeException(nameof(estimatedProbability),
+                $"Оценка вероятности должна быть в диапазоне от {ValueObjects.EstimatedProbability.MinValue} до {ValueObjects.EstimatedProbability.MaxValue}.");
+        }
+
+        return new Prediction(
+            id,
+            shortCode,
+            userId,
+            eventId,
+            outcomeId,
+            stakeAmount,
+            estimatedProbability,
+            thesis,
+            idempotencyKey,
+            createdAtUtc);
+    }
 }

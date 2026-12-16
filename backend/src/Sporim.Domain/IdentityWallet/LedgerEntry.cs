@@ -57,6 +57,18 @@ public sealed class LedgerEntry : Entity<LedgerEntryId>
     public string Description { get; }
     public DateTimeOffset CreatedAtUtc { get; }
 
+    public static LedgerEntry Rehydrate(
+        LedgerEntryId id,
+        UserId userId,
+        PointsDelta amountDelta,
+        LedgerReason reason,
+        LedgerReference reference,
+        string description,
+        DateTimeOffset createdAtUtc)
+    {
+        return new LedgerEntry(id, userId, amountDelta, reason, reference, description, createdAtUtc);
+    }
+
     private static string NormalizeDescription(string? description)
     {
         if (string.IsNullOrWhiteSpace(description))
