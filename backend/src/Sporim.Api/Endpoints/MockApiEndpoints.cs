@@ -11,7 +11,6 @@ public static class MockApiEndpoints
     {
         var api = app.MapGroup("/api/v1");
 
-        MapAuthEndpoints(api);
         MapEventsEndpoints(api);
         MapPredictionsEndpoints(api);
         MapProofsEndpoints(api);
@@ -23,86 +22,6 @@ public static class MockApiEndpoints
             .WithTags("Health");
 
         return app;
-    }
-
-    private static void MapAuthEndpoints(RouteGroupBuilder api)
-    {
-        var auth = api.MapGroup("/auth").WithTags("Auth");
-
-        auth.MapPost("/oauth/{provider}", (
-            string provider,
-            [FromBody] OAuthLoginRequest? request,
-            MockStore store,
-            MockTokenService tokenService) =>
-        {
-            if (request is null)
-            {
-                return ToErrorResult(
-                    400,
-                    ErrorCode.ValidationError,
-                    "Тело запроса обязательно.");
-            }
-
-            var result = store.AuthenticateOAuth(provider, request.ExternalAuthToken);
-            if (!result.IsSuccess)
-            {
-                return ToStoreResult(result);
-            }
-
-            var (user, isNewUser) = result.Value;
-            var token = tokenService.IssueToken(user);
-            var profile = store.GetUserProfileById(user.Id).Value!;
-
-            return Results.Json(
-                new OAuthLoginResponse(
-                    AccessToken: token,
-                    IsNewUser: isNewUser,
-                    User: profile),
-                statusCode: 200);
-        })
-        .WithSummary("Вход в 1 клик через внешний провайдер (Telegram / VK)");
-
-        auth.MapPost("/email/request-code", (
-            [FromBody] EmailRequestCodeRequest? request,
-            MockStore store) =>
-        {
-            if (request is null)
-            {
-                return ToErrorResult(400, ErrorCode.ValidationError, "Тело запроса обязательно.");
-            }
-
-            var result = store.RequestEmailCode(request.Email);
-            return ToStoreResult(result);
-        })
-        .WithSummary("Запрос одноразового кода на почту (сценарий AuthForm из макетов)");
-
-        auth.MapPost("/email/verify-code", (
-            [FromBody] EmailVerifyCodeRequest? request,
-            MockStore store,
-            MockTokenService tokenService) =>
-        {
-            if (request is null)
-            {
-                return ToErrorResult(400, ErrorCode.ValidationError, "Тело запроса обязательно.");
-            }
-
-            var result = store.VerifyEmailCode(request.Email, request.Code);
-            if (!result.IsSuccess)
-            {
-                return ToStoreResult(result);
-            }
-
-            var user = result.Value!;
-            var token = tokenService.IssueToken(user);
-            var profile = store.GetUserProfileById(user.Id).Value!;
-
-            return Results.Json(
-                new EmailVerifyCodeResponse(
-                    AccessToken: token,
-                    User: profile),
-                statusCode: 200);
-        })
-        .WithSummary("Подтверждение одноразового кода из письма и получение JWT");
     }
 
     private static void MapEventsEndpoints(RouteGroupBuilder api)

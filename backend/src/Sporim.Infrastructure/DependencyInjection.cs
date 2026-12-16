@@ -1,7 +1,10 @@
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sporim.Application.Abstractions.Data;
+using Sporim.Application.Abstractions.Security;
+using Sporim.Application.Features.Auth;
 using Sporim.Application.Features.Events.Queries;
 using Sporim.Application.Features.Moderation.Queries;
 using Sporim.Application.Features.Predictions.Queries;
@@ -39,17 +42,31 @@ public static class DependencyInjection
                 $"Строка подключения PostgreSQL не настроена. Задайте ConnectionStrings:{DatabaseOptions.DefaultConnectionStringName} или {DatabaseOptions.SectionName}:ConnectionString.");
         }
 
-        return services.AddInfrastructure(dbOptions);
+        var jwtOptions = ReadJwtOptions(configuration);
+        var emailOtpOptions = ReadEmailOtpOptions(configuration);
+
+        return services.AddInfrastructure(dbOptions, jwtOptions, emailOtpOptions);
     }
 
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        DatabaseOptions databaseOptions)
+        DatabaseOptions databaseOptions,
+        JwtOptions? jwtOptions = null,
+        EmailOtpOptions? emailOtpOptions = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(databaseOptions);
 
         databaseOptions.Validate();
+
+        var resolvedJwtOptions = jwtOptions ?? CreateEphemeralJwtOptions();
+        resolvedJwtOptions.Validate();
+
+        var resolvedEmailOtpOptions = emailOtpOptions ?? new EmailOtpOptions();
+        resolvedEmailOtpOptions.Validate();
+
+        services.AddSingleton(resolvedJwtOptions);
+        services.AddSingleton(resolvedEmailOtpOptions);
 
         services.AddDbContext<SporimDbContext>(options =>
         {
@@ -114,7 +131,58 @@ public static class DependencyInjection
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
         services.AddSingleton<IShortCodeGenerator, CryptoBase62ShortCodeGenerator>();
 
+        // Auth services (JWT + dev OAuth/Email OTP)
+        services.AddSingleton<IAuthTokenService, JwtAuthTokenService>();
+        services.AddSingleton<IExternalAuthValidator, DevExternalAuthValidator>();
+        services.AddSingleton<IEmailOtpService, InMemoryEmailOtpService>();
+
         return services;
+    }
+
+    private static JwtOptions ReadJwtOptions(IConfiguration configuration)
+    {
+        var section = configuration.GetSection(JwtOptions.SectionName);
+        var signingKey = section[nameof(JwtOptions.SigningKey)];
+
+        return new JwtOptions
+        {
+            Issuer = string.IsNullOrWhiteSpace(section[nameof(JwtOptions.Issuer)])
+                ? JwtOptions.DefaultIssuer
+                : section[nameof(JwtOptions.Issuer)]!,
+            Audience = string.IsNullOrWhiteSpace(section[nameof(JwtOptions.Audience)])
+                ? JwtOptions.DefaultAudience
+                : section[nameof(JwtOptions.Audience)]!,
+            SigningKey = string.IsNullOrWhiteSpace(signingKey)
+                ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+                : signingKey,
+            AccessTokenLifetimeMinutes = ParseInt(
+                section[nameof(JwtOptions.AccessTokenLifetimeMinutes)],
+                JwtOptions.DefaultAccessTokenLifetimeMinutes)
+        };
+    }
+
+    private static JwtOptions CreateEphemeralJwtOptions()
+    {
+        return new JwtOptions
+        {
+            SigningKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+        };
+    }
+
+    private static EmailOtpOptions ReadEmailOtpOptions(IConfiguration configuration)
+    {
+        var section = configuration.GetSection(EmailOtpOptions.SectionName);
+
+        return new EmailOtpOptions
+        {
+            CooldownSeconds = ParseInt(
+                section[nameof(EmailOtpOptions.CooldownSeconds)],
+                EmailOtpOptions.DefaultCooldownSeconds),
+            CodeLifetimeSeconds = ParseInt(
+                section[nameof(EmailOtpOptions.CodeLifetimeSeconds)],
+                EmailOtpOptions.DefaultCodeLifetimeSeconds),
+            DevFixedCode = section[nameof(EmailOtpOptions.DevFixedCode)]
+        };
     }
 
     private static DatabaseOptions ReadDatabaseOptions(IConfiguration configuration)

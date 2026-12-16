@@ -7,6 +7,7 @@ COPY src/Sporim.Application/Sporim.Application.csproj src/Sporim.Application/
 COPY src/Sporim.Infrastructure/Sporim.Infrastructure.csproj src/Sporim.Infrastructure/
 COPY src/Sporim.Api/Sporim.Api.csproj src/Sporim.Api/
 COPY tests/Sporim.Domain.Tests/Sporim.Domain.Tests.csproj tests/Sporim.Domain.Tests/
+COPY tests/Sporim.Application.Tests/Sporim.Application.Tests.csproj tests/Sporim.Application.Tests/
 COPY tests/Sporim.Infrastructure.Tests/Sporim.Infrastructure.Tests.csproj tests/Sporim.Infrastructure.Tests/
 COPY tests/Sporim.Api.Tests/Sporim.Api.Tests.csproj tests/Sporim.Api.Tests/
 RUN dotnet restore Project.slnx
