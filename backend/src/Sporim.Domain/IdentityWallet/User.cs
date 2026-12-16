@@ -140,6 +140,50 @@ public sealed class User : AggregateRoot<UserId>
         return Result<User>.Success(user);
     }
 
+    public static User Rehydrate(
+        UserId id,
+        Username username,
+        DisplayName displayName,
+        EmailAddress? email,
+        ExternalAuthIdentity? externalAuth,
+        string? avatarUrl,
+        UserRole role,
+        NotificationSettings notifications,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset updatedAtUtc)
+    {
+        if (id.IsEmpty)
+        {
+            throw new ArgumentException("Идентификатор пользователя не может быть пустым.", nameof(id));
+        }
+
+        ArgumentNullException.ThrowIfNull(username);
+        ArgumentNullException.ThrowIfNull(displayName);
+        ArgumentNullException.ThrowIfNull(notifications);
+
+        if (email is null && externalAuth is null)
+        {
+            throw new ArgumentException("У пользователя должен быть указан email или внешний способ авторизации.");
+        }
+
+        if (!Enum.IsDefined(role))
+        {
+            throw new ArgumentOutOfRangeException(nameof(role), "Указана неизвестная роль пользователя.");
+        }
+
+        return new User(
+            id,
+            username,
+            displayName,
+            email,
+            externalAuth,
+            avatarUrl,
+            role,
+            notifications,
+            createdAtUtc,
+            updatedAtUtc);
+    }
+
     public Result UpdateProfile(
         DisplayName displayName,
         EmailAddress? email,

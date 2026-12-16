@@ -167,6 +167,21 @@ public sealed class Wallet : AggregateRoot<UserId>
 
     public Result CreditPayout(
         Points payout,
+        PredictionId predictionId,
+        string eventTitle,
+        DateTimeOffset utcNow)
+    {
+        if (predictionId.IsEmpty)
+        {
+            return Result.Failure(
+                DomainError.Validation("predictionId", "Идентификатор прогноза не может быть пустым."));
+        }
+
+        return CreditPayoutByReference(payout, LedgerReference.ForPrediction(predictionId), eventTitle, utcNow);
+    }
+
+    public Result CreditPayout(
+        Points payout,
         EventId eventId,
         string eventTitle,
         DateTimeOffset utcNow)
@@ -176,11 +191,67 @@ public sealed class Wallet : AggregateRoot<UserId>
             return Result.Failure(DomainError.Validation("eventId", "Идентификатор события не может быть пустым."));
         }
 
-        var reference = LedgerReference.ForEvent(eventId);
+        return CreditPayoutByReference(payout, LedgerReference.ForEvent(eventId), eventTitle, utcNow);
+    }
+
+    public Result CreditRefund(
+        Points refundAmount,
+        PredictionId predictionId,
+        string eventTitle,
+        DateTimeOffset utcNow,
+        string? customDescription = null)
+    {
+        if (predictionId.IsEmpty)
+        {
+            return Result.Failure(
+                DomainError.Validation("predictionId", "Идентификатор прогноза не может быть пустым."));
+        }
+
+        return CreditRefundByReference(
+            refundAmount,
+            LedgerReference.ForPrediction(predictionId),
+            eventTitle,
+            utcNow,
+            customDescription);
+    }
+
+    public Result CreditPredictionCancellationRefund(
+        Points refundAmount,
+        PredictionId predictionId,
+        string eventTitle,
+        DateTimeOffset utcNow)
+    {
+        var description = string.IsNullOrWhiteSpace(eventTitle)
+            ? "Частичный возврат за отмену ставки"
+            : $"Частичный возврат за отмену ставки: {eventTitle.Trim()}";
+
+        return CreditRefund(refundAmount, predictionId, eventTitle, utcNow, description);
+    }
+
+    public Result CreditRefund(
+        Points refundAmount,
+        EventId eventId,
+        string eventTitle,
+        DateTimeOffset utcNow)
+    {
+        if (eventId.IsEmpty)
+        {
+            return Result.Failure(DomainError.Validation("eventId", "Идентификатор события не может быть пустым."));
+        }
+
+        return CreditRefundByReference(refundAmount, LedgerReference.ForEvent(eventId), eventTitle, utcNow, null);
+    }
+
+    private Result CreditPayoutByReference(
+        Points payout,
+        LedgerReference reference,
+        string eventTitle,
+        DateTimeOffset utcNow)
+    {
         if (_appliedOperations.ContainsKey((LedgerReason.Refund, reference)))
         {
             return Result.Failure(DomainError.InvalidDraftState(
-                "Невозможно начислить выплату по событию, по которому уже выполнен возврат ставки."));
+                "Невозможно начислить выплату по операции, по которой уже выполнен возврат ставки."));
         }
 
         if (_appliedOperations.TryGetValue((LedgerReason.PredictionPayout, reference), out var existingDelta))
@@ -189,7 +260,7 @@ public sealed class Wallet : AggregateRoot<UserId>
                 ? Result.Success()
                 : Result.Failure(DomainError.Validation(
                     "payout",
-                    "Выплата по данному событию уже была начислена с другой суммой."));
+                    "Выплата по данной операции уже была начислена с другой суммой."));
         }
 
         if (payout.IsZero)
@@ -218,22 +289,17 @@ public sealed class Wallet : AggregateRoot<UserId>
         return Result.Success();
     }
 
-    public Result CreditRefund(
+    private Result CreditRefundByReference(
         Points refundAmount,
-        EventId eventId,
+        LedgerReference reference,
         string eventTitle,
-        DateTimeOffset utcNow)
+        DateTimeOffset utcNow,
+        string? customDescription)
     {
-        if (eventId.IsEmpty)
-        {
-            return Result.Failure(DomainError.Validation("eventId", "Идентификатор события не может быть пустым."));
-        }
-
-        var reference = LedgerReference.ForEvent(eventId);
         if (_appliedOperations.ContainsKey((LedgerReason.PredictionPayout, reference)))
         {
             return Result.Failure(DomainError.InvalidDraftState(
-                "Невозможно выполнить возврат ставки по событию, по которому уже начислена выплата."));
+                "Невозможно выполнить возврат ставки по операции, по которой уже начислена выплата."));
         }
 
         if (_appliedOperations.TryGetValue((LedgerReason.Refund, reference), out var existingDelta))
@@ -242,7 +308,7 @@ public sealed class Wallet : AggregateRoot<UserId>
                 ? Result.Success()
                 : Result.Failure(DomainError.Validation(
                     "refundAmount",
-                    "Возврат по данному событию уже был начислен с другой суммой."));
+                    "Возврат по данной операции уже был начислен с другой суммой."));
         }
 
         if (refundAmount.IsZero)
@@ -251,9 +317,11 @@ public sealed class Wallet : AggregateRoot<UserId>
         }
 
         var normalizedNow = utcNow.ToUniversalTime();
-        var description = string.IsNullOrWhiteSpace(eventTitle)
-            ? "Возврат ставки по отменённому событию"
-            : $"Возврат ставки по отменённому событию: {eventTitle.Trim()}";
+        var description = !string.IsNullOrWhiteSpace(customDescription)
+            ? customDescription.Trim()
+            : string.IsNullOrWhiteSpace(eventTitle)
+                ? "Возврат ставки по отменённому событию"
+                : $"Возврат ставки по отменённому событию: {eventTitle.Trim()}";
 
         var delta = PointsDelta.Credit(refundAmount);
         Balance = Balance.Add(refundAmount);

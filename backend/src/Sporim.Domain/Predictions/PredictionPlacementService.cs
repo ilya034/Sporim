@@ -20,8 +20,9 @@ public sealed class PredictionPlacementService
         ShortCode shortCode,
         DateTimeOffset utcNow,
         Prediction? existingByIdempotencyKey = null,
-        Prediction? existingByUserAndEvent = null,
-        PredictionId? predictionId = null)
+        PredictionId? predictionId = null,
+        decimal coefficient = PredictionPricing.DefaultCoefficient,
+        decimal? expectedCoefficient = null)
     {
         ArgumentNullException.ThrowIfNull(predictionEvent);
         ArgumentNullException.ThrowIfNull(wallet);
@@ -50,22 +51,6 @@ public sealed class PredictionPlacementService
                 true));
         }
 
-        if (existingByUserAndEvent is not null)
-        {
-            if (existingByUserAndEvent.UserId != wallet.UserId ||
-                existingByUserAndEvent.EventId != predictionEvent.Id)
-            {
-                return Result<PredictionPlacementOutcome>.Failure(DomainError.Validation(
-                    "predictions",
-                    "Существующий прогноз не соответствует текущему пользователю или событию."));
-            }
-
-            return Result<PredictionPlacementOutcome>.Success(new PredictionPlacementOutcome(
-                existingByUserAndEvent,
-                wallet.Balance,
-                true));
-        }
-
         var placeResult = PlacePrediction(
             predictionEvent,
             wallet,
@@ -76,7 +61,9 @@ public sealed class PredictionPlacementService
             idempotencyKey,
             shortCode,
             utcNow,
-            predictionId);
+            predictionId,
+            coefficient,
+            expectedCoefficient);
 
         return placeResult.IsFailure
             ? Result<PredictionPlacementOutcome>.Failure(placeResult.Error!)
@@ -96,7 +83,9 @@ public sealed class PredictionPlacementService
         IdempotencyKey idempotencyKey,
         ShortCode shortCode,
         DateTimeOffset utcNow,
-        PredictionId? predictionId = null)
+        PredictionId? predictionId = null,
+        decimal coefficient = PredictionPricing.DefaultCoefficient,
+        decimal? expectedCoefficient = null)
     {
         ArgumentNullException.ThrowIfNull(predictionEvent);
         ArgumentNullException.ThrowIfNull(wallet);
@@ -121,6 +110,19 @@ public sealed class PredictionPlacementService
                 "Выбранный исход не принадлежит данному событию."));
         }
 
+        if (coefficient <= 0m)
+        {
+            return Result<Prediction>.Failure(DomainError.Validation(
+                "coefficient",
+                "Коэффициент ставки должен быть положительным."));
+        }
+
+        var normalizedCoefficient = Math.Round(coefficient, 2, MidpointRounding.AwayFromZero);
+        if (expectedCoefficient.HasValue && expectedCoefficient.Value != normalizedCoefficient)
+        {
+            return Result<Prediction>.Failure(DomainError.CoefficientChanged());
+        }
+
         var id = predictionId ?? PredictionId.New();
 
         var predictionResult = Prediction.Create(
@@ -133,7 +135,8 @@ public sealed class PredictionPlacementService
             estimatedProbability,
             thesis,
             idempotencyKey,
-            utcNow);
+            utcNow,
+            normalizedCoefficient);
 
         if (predictionResult.IsFailure)
         {

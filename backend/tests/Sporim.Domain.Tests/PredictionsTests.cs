@@ -212,7 +212,7 @@ public sealed class PredictionsTests
         Assert.Equal(initial.Value.Prediction.Id, replayAfterDeadline.Value.Prediction.Id);
         Assert.Equal(750, wallet.Balance.Value);
 
-        // Scenario A6: second attempt with a new key on the same event returns existing prediction
+        // New Idempotency-Key allows placing another prediction on the same event
         var secondAttempt = service.PlaceOrReplayPrediction(
             ev,
             wallet,
@@ -223,12 +223,32 @@ public sealed class PredictionsTests
             IdempotencyKey.New(),
             ShortCode.Create("r8y8y8y8").Value,
             Now.AddMinutes(15),
-            existingByUserAndEvent: initial.Value.Prediction);
+            coefficient: 2.25m,
+            expectedCoefficient: 2.25m);
 
         Assert.True(secondAttempt.IsSuccess);
-        Assert.True(secondAttempt.Value.IsDuplicateReplay);
-        Assert.Equal(initial.Value.Prediction.Id, secondAttempt.Value.Prediction.Id);
-        Assert.Equal(750, wallet.Balance.Value);
+        Assert.False(secondAttempt.Value.IsDuplicateReplay);
+        Assert.NotEqual(initial.Value.Prediction.Id, secondAttempt.Value.Prediction.Id);
+        Assert.Equal(2.25m, secondAttempt.Value.Prediction.Coefficient);
+        Assert.Equal(350, wallet.Balance.Value);
+
+        // Changed expectedCoefficient returns COEFFICIENT_CHANGED without mutating wallet
+        var changedCoefficient = service.PlaceOrReplayPrediction(
+            ev,
+            wallet,
+            ev.Outcomes[0].Id,
+            Points.FromTrusted(100),
+            null,
+            null,
+            IdempotencyKey.New(),
+            ShortCode.Create("r6w6w6w6").Value,
+            Now.AddMinutes(16),
+            coefficient: 1.95m,
+            expectedCoefficient: 1.80m);
+
+        Assert.True(changedCoefficient.IsFailure);
+        Assert.Equal(DomainErrorCode.CoefficientChanged, changedCoefficient.Error?.Code);
+        Assert.Equal(350, wallet.Balance.Value);
 
         // Foreign Idempotency-Key belonging to another user is rejected
         var otherWallet = Wallet.CreateWithWelcomeBonus(UserId.New(), Now, Points.FromTrusted(1000)).Value;
@@ -246,6 +266,73 @@ public sealed class PredictionsTests
 
         Assert.True(foreignKeyAttempt.IsFailure);
         Assert.Equal(DomainErrorCode.ValidationError, foreignKeyAttempt.Error?.Code);
+    }
+
+    [Fact]
+    public void PredictionPricingAndCancellationService_ComputesCoefficientsQuotesAndIdempotentCancel()
+    {
+        // Outcome coefficients
+        Assert.Equal(2.00m, PredictionPricing.CalculateOutcomeCoefficient(null, 2));
+        Assert.Equal(1.55m, PredictionPricing.CalculateOutcomeCoefficient(64.5, 2));
+        Assert.Equal(20.00m, PredictionPricing.CalculateOutcomeCoefficient(1.0, 2));
+
+        // Deduction tiers: <= 1.5 -> 20%, < 2 -> 30%, >= 2 -> 50%
+        Assert.Equal(20, PredictionPricing.QuoteCancellation(Points.FromTrusted(100), 1.50m).DeductionPercent);
+        Assert.Equal(80, PredictionPricing.QuoteCancellation(Points.FromTrusted(100), 1.50m).RefundAmount.Value);
+        Assert.Equal(30, PredictionPricing.QuoteCancellation(Points.FromTrusted(101), 1.80m).DeductionPercent);
+        Assert.Equal(70, PredictionPricing.QuoteCancellation(Points.FromTrusted(101), 1.80m).RefundAmount.Value);
+        Assert.Equal(50, PredictionPricing.QuoteCancellation(Points.FromTrusted(101), 2.00m).DeductionPercent);
+        Assert.Equal(50, PredictionPricing.QuoteCancellation(Points.FromTrusted(101), 2.00m).RefundAmount.Value);
+
+        var ev = CreateOpenEvent();
+        var wallet = Wallet.CreateWithWelcomeBonus(UserId.New(), Now, Points.FromTrusted(1000)).Value;
+        var placementService = new PredictionPlacementService();
+        var placed = placementService.PlacePrediction(
+            ev,
+            wallet,
+            ev.Outcomes[0].Id,
+            Points.FromTrusted(200),
+            null,
+            null,
+            IdempotencyKey.New(),
+            ShortCode.Create("c1a2b3c4").Value,
+            Now.AddMinutes(10),
+            coefficient: 1.80m).Value;
+
+        wallet.ClearRecordedEntries();
+        var cancelService = new PredictionCancellationService();
+
+        // First cancel succeeds with 30% deduction -> 140 refund
+        var firstCancel = cancelService.CancelPrediction(placed, ev, wallet, isSettled: false, Now.AddMinutes(20));
+        Assert.True(firstCancel.IsSuccess);
+        Assert.False(firstCancel.Value.WasAlreadyCanceled);
+        Assert.Equal(140, firstCancel.Value.Quote.RefundAmount.Value);
+        Assert.Equal(940, firstCancel.Value.UpdatedBalance.Value);
+        Assert.True(placed.IsCanceled);
+        Assert.Contains(placed.DomainEvents, e => e is PredictionCanceledDomainEvent);
+
+        // Second cancel is idempotent (no second refund)
+        var retryCancel = cancelService.CancelPrediction(placed, ev, wallet, isSettled: false, Now.AddMinutes(25));
+        Assert.True(retryCancel.IsSuccess);
+        Assert.True(retryCancel.Value.WasAlreadyCanceled);
+        Assert.Equal(940, wallet.Balance.Value);
+        Assert.Single(wallet.RecordedEntries);
+
+        // Zero-stake prediction cannot be canceled
+        var freePred = placementService.PlacePrediction(
+            ev,
+            wallet,
+            ev.Outcomes[1].Id,
+            Points.Zero,
+            null,
+            null,
+            IdempotencyKey.New(),
+            ShortCode.Create("c1a2b3c5").Value,
+            Now.AddMinutes(30)).Value;
+
+        var freeCancel = cancelService.CancelPrediction(freePred, ev, wallet, isSettled: false, Now.AddMinutes(31));
+        Assert.True(freeCancel.IsFailure);
+        Assert.Equal(DomainErrorCode.PredictionNotCancelable, freeCancel.Error?.Code);
     }
 
     private static PredictionEvent CreateOpenEvent()

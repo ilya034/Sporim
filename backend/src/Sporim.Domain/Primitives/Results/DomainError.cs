@@ -38,9 +38,26 @@ public sealed record DomainError(
         return new DomainError(DomainErrorCode.ProofNotFound, message);
     }
 
+    public static DomainError PredictionNotFound(string message = "Прогноз не найден.")
+    {
+        return new DomainError(DomainErrorCode.PredictionNotFound, message);
+    }
+
+    public static DomainError PredictionNotCancelable(
+        string message = "Ставку можно отменить только до закрытия приёма прогнозов.")
+    {
+        return new DomainError(DomainErrorCode.PredictionNotCancelable, message);
+    }
+
     public static DomainError EventClosed(string message = "Приём прогнозов на это событие уже закрыт.")
     {
         return new DomainError(DomainErrorCode.EventClosed, message);
+    }
+
+    public static DomainError CoefficientChanged(
+        string message = "Коэффициент изменился. Проверьте его и подтвердите ставку заново.")
+    {
+        return new DomainError(DomainErrorCode.CoefficientChanged, message);
     }
 
     public static DomainError InsufficientBalance(string message = "Недостаточно баллов на балансе.")

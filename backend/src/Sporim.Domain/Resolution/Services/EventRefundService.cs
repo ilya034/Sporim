@@ -28,7 +28,7 @@ public sealed class EventRefundService
         }
 
         var seenPredictionIds = new HashSet<PredictionId>(eventPredictions.Count);
-        var seenUserIds = new HashSet<UserId>(eventPredictions.Count);
+        var activePredictions = new List<Prediction>(eventPredictions.Count);
 
         foreach (var prediction in eventPredictions)
         {
@@ -53,12 +53,12 @@ public sealed class EventRefundService
                     $"Прогноз {prediction.Id} дублируется в списке возврата ставок."));
             }
 
-            if (!seenUserIds.Add(prediction.UserId))
+            if (prediction.IsCanceled)
             {
-                return Result<IReadOnlyList<UserId>>.Failure(DomainError.Validation(
-                    "predictions",
-                    $"Пользователь {prediction.UserId} имеет более одного прогноза на событие {predictionEvent.Id}."));
+                continue;
             }
+
+            activePredictions.Add(prediction);
 
             if (!prediction.StakeAmount.IsZero)
             {
@@ -78,10 +78,10 @@ public sealed class EventRefundService
             }
         }
 
-        var eventReference = LedgerReference.ForEvent(predictionEvent.Id);
         var newlyRefundedUsers = new List<UserId>();
+        var newlyRefundedUserSet = new HashSet<UserId>();
 
-        foreach (var prediction in eventPredictions)
+        foreach (var prediction in activePredictions)
         {
             if (prediction.StakeAmount.IsZero)
             {
@@ -89,11 +89,12 @@ public sealed class EventRefundService
             }
 
             var wallet = walletsByUserId[prediction.UserId];
-            var wasAlreadyRefunded = wallet.HasAppliedOperation(LedgerReason.Refund, eventReference);
+            var predictionReference = LedgerReference.ForPrediction(prediction.Id);
+            var wasAlreadyRefunded = wallet.HasAppliedOperation(LedgerReason.Refund, predictionReference);
 
             var refundResult = wallet.CreditRefund(
                 prediction.StakeAmount,
-                predictionEvent.Id,
+                prediction.Id,
                 predictionEvent.Title.Value,
                 utcNow);
 
@@ -102,7 +103,7 @@ public sealed class EventRefundService
                 return Result<IReadOnlyList<UserId>>.Failure(refundResult.Error!);
             }
 
-            if (!wasAlreadyRefunded)
+            if (!wasAlreadyRefunded && newlyRefundedUserSet.Add(prediction.UserId))
             {
                 newlyRefundedUsers.Add(prediction.UserId);
             }

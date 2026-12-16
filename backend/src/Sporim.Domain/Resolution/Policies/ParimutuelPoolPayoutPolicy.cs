@@ -32,7 +32,7 @@ public sealed class ParimutuelPoolPayoutPolicy : IPayoutPolicy
 
         EventId? commonEventId = null;
         var seenPredictionIds = new HashSet<PredictionId>(predictions.Count);
-        var seenUserIds = new HashSet<UserId>(predictions.Count);
+        var activePredictions = new List<Prediction>(predictions.Count);
 
         Int128 totalPool = 0;
         Int128 winningPool = 0;
@@ -61,14 +61,14 @@ public sealed class ParimutuelPoolPayoutPolicy : IPayoutPolicy
                     nameof(predictions));
             }
 
-            if (!seenUserIds.Add(prediction.UserId))
+            payouts[prediction.Id] = Points.Zero;
+
+            if (prediction.IsCanceled)
             {
-                throw new ArgumentException(
-                    $"Пользователь {prediction.UserId} имеет более одного прогноза в расчёте пула.",
-                    nameof(predictions));
+                continue;
             }
 
-            payouts[prediction.Id] = Points.Zero;
+            activePredictions.Add(prediction);
             totalPool += prediction.StakeAmount.Value;
 
             if (prediction.OutcomeId == winningOutcomeId)
@@ -84,7 +84,7 @@ public sealed class ParimutuelPoolPayoutPolicy : IPayoutPolicy
 
         if (winningPool == 0)
         {
-            foreach (var prediction in predictions)
+            foreach (var prediction in activePredictions)
             {
                 payouts[prediction.Id] = prediction.StakeAmount;
             }
@@ -95,7 +95,7 @@ public sealed class ParimutuelPoolPayoutPolicy : IPayoutPolicy
         var winnerShares = new List<(Prediction Prediction, long BasePayout, Int128 Remainder)>();
         Int128 distributed = 0;
 
-        foreach (var prediction in predictions)
+        foreach (var prediction in activePredictions)
         {
             if (prediction.OutcomeId != winningOutcomeId || prediction.StakeAmount.IsZero)
             {

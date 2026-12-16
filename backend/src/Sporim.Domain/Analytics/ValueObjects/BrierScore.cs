@@ -16,6 +16,16 @@ public readonly record struct BrierScore
 
     public bool IsValid => _isInitialized && Value is >= 0m and <= 1m;
 
+    public static BrierScore Rehydrate(decimal value)
+    {
+        if (value is < 0m or > 1m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), "Brier Score должен быть в диапазоне от 0 до 1.");
+        }
+
+        return new BrierScore(Math.Round(value, 4, MidpointRounding.AwayFromZero));
+    }
+
     public static BrierScore? Calculate(IEnumerable<(EstimatedProbability Probability, bool IsWin)> samples)
     {
         ArgumentNullException.ThrowIfNull(samples);

@@ -7,7 +7,10 @@ public enum DomainErrorCode
     Forbidden,
     EventNotFound,
     ProofNotFound,
+    PredictionNotFound,
+    PredictionNotCancelable,
     EventClosed,
+    CoefficientChanged,
     InsufficientBalance,
     InvalidDraftState,
     InternalError

@@ -192,10 +192,22 @@ public sealed class ResolutionAndPayoutTests
         Assert.Equal(DomainErrorCode.ValidationError, duplicateSettlement.Error?.Code);
 
         var sameUser = UserId.New();
-        var dupUserPred1 = CreatePrediction(ev.Id, ev.Outcomes[0].Id, 100, "d1000001", Now.AddHours(1), sameUser);
-        var dupUserPred2 = CreatePrediction(ev.Id, ev.Outcomes[1].Id, 100, "d1000002", Now.AddHours(2), sameUser);
-        Assert.True(settlementService.SettleEvent(resolved.Value.Resolution, [dupUserPred1, dupUserPred2],
-            new ParimutuelPoolPayoutPolicy(), Now.AddDays(2)).IsFailure);
+        var dupUserPred1 = CreatePrediction(ev.Id, ev.Outcomes[0].Id, 100, "d1000001", Now.AddHours(1), sameUser, 2.50m);
+        var dupUserPred2 = CreatePrediction(ev.Id, ev.Outcomes[1].Id, 100, "d1000002", Now.AddHours(2), sameUser, 1.50m);
+        var canceledPred = CreatePrediction(ev.Id, ev.Outcomes[0].Id, 100, "d1000003", Now.AddHours(3), sameUser, 2.00m);
+        Assert.True(canceledPred.Cancel(Now.AddHours(4)).IsSuccess);
+
+        var multiUserSettlement = settlementService.SettleEvent(
+            resolved.Value.Resolution,
+            [dupUserPred1, dupUserPred2, canceledPred],
+            new LockedCoefficientPayoutPolicy(),
+            Now.AddDays(2));
+
+        Assert.True(multiUserSettlement.IsSuccess);
+        Assert.Equal(2, multiUserSettlement.Value.Count);
+        Assert.Equal(250, multiUserSettlement.Value.Single(s => s.PredictionId == dupUserPred1.Id).PayoutAmount.Value);
+        Assert.Equal(0, multiUserSettlement.Value.Single(s => s.PredictionId == dupUserPred2.Id).PayoutAmount.Value);
+        Assert.DoesNotContain(multiUserSettlement.Value, s => s.PredictionId == canceledPred.Id);
     }
 
     [Fact]
@@ -363,7 +375,8 @@ public sealed class ResolutionAndPayoutTests
         long stake,
         string shortCode,
         DateTimeOffset createdAtUtc,
-        UserId? userId = null)
+        UserId? userId = null,
+        decimal coefficient = PredictionPricing.DefaultCoefficient)
     {
         return Prediction.Create(
             PredictionId.New(),
@@ -375,6 +388,7 @@ public sealed class ResolutionAndPayoutTests
             null,
             null,
             IdempotencyKey.New(),
-            createdAtUtc).Value;
+            createdAtUtc,
+            coefficient).Value;
     }
 }

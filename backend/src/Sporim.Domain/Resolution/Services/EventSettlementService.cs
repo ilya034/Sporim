@@ -21,7 +21,7 @@ public sealed class EventSettlementService
         ArgumentNullException.ThrowIfNull(payoutPolicy);
 
         var seenPredictionIds = new HashSet<PredictionId>(eventPredictions.Count);
-        var seenUserIds = new HashSet<UserId>(eventPredictions.Count);
+        var activePredictions = new List<Prediction>(eventPredictions.Count);
         var hasWinningStakes = false;
 
         foreach (var prediction in eventPredictions)
@@ -47,12 +47,12 @@ public sealed class EventSettlementService
                     $"Прогноз {prediction.Id} дублируется в списке расчёта события."));
             }
 
-            if (!seenUserIds.Add(prediction.UserId))
+            if (prediction.IsCanceled)
             {
-                return Result<IReadOnlyList<PredictionSettlement>>.Failure(DomainError.Validation(
-                    "predictions",
-                    $"Пользователь {prediction.UserId} имеет более одного прогноза на событие {resolution.EventId}."));
+                continue;
             }
+
+            activePredictions.Add(prediction);
 
             if (prediction.OutcomeId == resolution.WinningOutcomeId && !prediction.StakeAmount.IsZero)
             {
@@ -60,10 +60,10 @@ public sealed class EventSettlementService
             }
         }
 
-        var payouts = payoutPolicy.CalculatePayouts(eventPredictions, resolution.WinningOutcomeId);
-        var settlements = new List<PredictionSettlement>(eventPredictions.Count);
+        var payouts = payoutPolicy.CalculatePayouts(activePredictions, resolution.WinningOutcomeId);
+        var settlements = new List<PredictionSettlement>(activePredictions.Count);
 
-        foreach (var prediction in eventPredictions)
+        foreach (var prediction in activePredictions)
         {
             if (alreadySettledPredictionIds is not null && alreadySettledPredictionIds.Contains(prediction.Id))
             {
@@ -111,7 +111,7 @@ public sealed class EventSettlementService
         }
 
         return settlement.IsPoolReturn
-            ? wallet.CreditRefund(settlement.PayoutAmount, settlement.EventId, eventTitle, utcNow)
-            : wallet.CreditPayout(settlement.PayoutAmount, settlement.EventId, eventTitle, utcNow);
+            ? wallet.CreditRefund(settlement.PayoutAmount, settlement.PredictionId, eventTitle, utcNow)
+            : wallet.CreditPayout(settlement.PayoutAmount, settlement.PredictionId, eventTitle, utcNow);
     }
 }
