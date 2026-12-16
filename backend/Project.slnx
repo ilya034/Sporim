@@ -7,6 +7,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Sporim.Domain.Tests/Sporim.Domain.Tests.csproj"/>
+    <Project Path="tests/Sporim.Application.Tests/Sporim.Application.Tests.csproj"/>
     <Project Path="tests/Sporim.Infrastructure.Tests/Sporim.Infrastructure.Tests.csproj"/>
     <Project Path="tests/Sporim.Api.Tests/Sporim.Api.Tests.csproj"/>
   </Folder>
