@@ -1,5 +1,5 @@
 import { mockEvents } from '../data/mockEvents'
-import { acceptsPredictions, getDemoPrediction, sessionHeaders } from './predictions'
+import { acceptsPredictions, demoCoefficient, getDemoPredictions, sessionHeaders } from './predictions'
 import type {
   EventCatalogResponse,
   EventDetails,
@@ -9,11 +9,14 @@ import type {
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') ?? 'http://localhost:5000'
 const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== 'false'
+const PAGE_SIZE = 20
 
 const mockDelay = () => new Promise((resolve) => window.setTimeout(resolve, 350))
 
 export async function getEvents(
   filters: EventFilters,
+  page = 1,
+  signal?: AbortSignal,
 ): Promise<EventCatalogResponse> {
   if (USE_MOCK_API) {
     await mockDelay()
@@ -31,19 +34,21 @@ export async function getEvents(
     })
 
     return {
-      items,
+      items: items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
       total: items.length,
-      page: 1,
-      pageSize: 20,
+      page,
+      pageSize: PAGE_SIZE,
     }
   }
 
   const params = new URLSearchParams()
+  params.set('page', String(page))
+  params.set('pageSize', String(PAGE_SIZE))
   if (filters.search.trim()) params.set('search', filters.search.trim())
   if (filters.category !== 'all') params.set('category', filters.category)
   if (filters.onlyActive) params.set('onlyActive', 'true')
 
-  const response = await fetch(`${API_BASE_URL}/api/v1/events?${params}`)
+  const response = await fetch(`${API_BASE_URL}/api/v1/events?${params}`, { signal })
   if (!response.ok) {
     throw new Error('Не удалось загрузить события')
   }
@@ -56,7 +61,11 @@ export async function getEvent(eventId: string): Promise<EventDetails> {
     await mockDelay()
     const event = mockEvents.find((item) => item.id === eventId)
     if (!event) throw new Error('Событие не найдено')
-    return { ...event, myPrediction: getDemoPrediction(eventId) ?? event.myPrediction }
+    const myPredictions = getDemoPredictions(event)
+    const outcomes = event.outcomes.map(outcome => ({
+      ...outcome, coefficient: demoCoefficient(outcome, event.outcomes.length),
+    }))
+    return { ...event, outcomes, myPredictions, myPrediction: myPredictions[0] ?? null }
   }
 
   const response = await fetch(`${API_BASE_URL}/api/v1/events/${eventId}`, { headers: sessionHeaders(), cache: 'no-store' })

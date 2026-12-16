@@ -65,6 +65,8 @@ public sealed class PredictionEntity
     public string? OgImageUrl { get; set; }
     public bool? IsWin { get; set; }
     public long? PayoutAmount { get; set; }
+    public decimal Coefficient { get; init; } = StakeCancellation.DefaultCoefficient;
+    public DateTimeOffset? CanceledAt { get; set; }
 }
 
 public sealed class LedgerEntryEntity

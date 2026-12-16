@@ -2,6 +2,7 @@ export interface PredictionBody {
   outcomeId: string
   stake: number
   thesis?: string
+  expectedCoefficient?: number
 }
 
 export interface PredictionAttempt {
@@ -12,7 +13,7 @@ export interface PredictionAttempt {
 export class PredictionRejected extends Error {
   closed: boolean
 
-  constructor(message: string, closed = false) {
+  constructor(message: string, closed = false, readonly coefficientChanged = false) {
     super(message)
     this.closed = closed
   }
@@ -35,6 +36,8 @@ export function readAttempt(slot: string): PredictionAttempt | null {
   const attempt = JSON.parse(raw)
   if (!attempt || typeof attempt.key !== 'string' || typeof attempt.body?.outcomeId !== 'string'
       || !Number.isSafeInteger(attempt.body.stake) || attempt.body.stake < 0
+      || (attempt.body.expectedCoefficient !== undefined
+        && (!Number.isFinite(attempt.body.expectedCoefficient) || attempt.body.expectedCoefficient < 1))
       || (attempt.body.thesis !== undefined && typeof attempt.body.thesis !== 'string')) {
     throw new Error('Не удалось восстановить отправленный прогноз')
   }

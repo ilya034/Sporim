@@ -106,6 +106,15 @@ public enum ErrorCode
     [JsonStringEnumMemberName("PROOF_NOT_FOUND")]
     ProofNotFound,
 
+    [JsonStringEnumMemberName("PREDICTION_NOT_FOUND")]
+    PredictionNotFound,
+
+    [JsonStringEnumMemberName("PREDICTION_NOT_CANCELABLE")]
+    PredictionNotCancelable,
+
+    [JsonStringEnumMemberName("COEFFICIENT_CHANGED")]
+    CoefficientChanged,
+
     [JsonStringEnumMemberName("EVENT_CLOSED")]
     EventClosed,
 

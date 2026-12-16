@@ -915,13 +915,10 @@ public sealed class MockStore
                     "Событие не найдено.");
             }
 
-            // Scenarios A5 and A6: check existing prediction by Idempotency-Key OR (userId, eventId) first!
-            var existingByUserAndEvent = _predictions.FirstOrDefault(p =>
-                p.UserId == userId && p.EventId == eventId);
-            var existingByKey = _predictions.FirstOrDefault(p =>
+            // Retry the same submission even if the event has closed or the stake was canceled.
+            var existingPrediction = _predictions.FirstOrDefault(p =>
                 p.IdempotencyKey == idempotencyKey && p.UserId == userId && p.EventId == eventId);
 
-            var existingPrediction = existingByKey ?? existingByUserAndEvent;
             if (existingPrediction is not null)
             {
                 var summary = ToUserPredictionSummaryDto(existingPrediction, ev);
@@ -988,6 +985,14 @@ public sealed class MockStore
                     });
             }
 
+            var coefficient = ComputeOutcomesAndParticipants(ev).Outcomes
+                .First(item => item.Id == request.OutcomeId).Coefficient;
+            if (request.ExpectedCoefficient is { } expected && expected != coefficient)
+            {
+                return StoreResult<CreatePredictionResponse>.Fail(
+                    409, ErrorCode.CoefficientChanged, "Коэффициент изменился. Проверьте его и подтвердите ставку заново.");
+            }
+
             // Atomic balance deduction, ledger entry, and prediction creation
             user.Balance -= request.Stake;
             user.WalletUpdatedAt = now;
@@ -1001,6 +1006,7 @@ public sealed class MockStore
                 EventId = ev.Id,
                 OutcomeId = outcome!.Id,
                 StakeAmount = request.Stake,
+                Coefficient = coefficient,
                 EstimatedProbability = request.EstimatedProbability,
                 ThesisText = string.IsNullOrWhiteSpace(request.Thesis) ? null : request.Thesis.Trim(),
                 IdempotencyKey = idempotencyKey,
@@ -1034,6 +1040,56 @@ public sealed class MockStore
                     UpdatedBalance: user.Balance,
                     IsDuplicateReplay: false),
                 statusCode: 201);
+        }
+    }
+
+    public StoreResult<CancelPredictionResponse> CancelPrediction(Guid predictionId, Guid userId)
+    {
+        lock (_sync)
+        {
+            if (!_users.TryGetValue(userId, out var user))
+            {
+                return StoreResult<CancelPredictionResponse>.Fail(401, ErrorCode.Unauthorized, "Требуется авторизация.");
+            }
+
+            var prediction = _predictions.FirstOrDefault(p => p.Id == predictionId && p.UserId == userId);
+            if (prediction is null || !_events.TryGetValue(prediction.EventId, out var ev))
+            {
+                return StoreResult<CancelPredictionResponse>.Fail(404, ErrorCode.PredictionNotFound, "Прогноз не найден.");
+            }
+
+            if (prediction.CanceledAt is null)
+            {
+                var now = DateTimeOffset.UtcNow;
+                if (GetEffectiveStatus(ev, now) != EventStatus.Open || prediction.IsWin.HasValue || prediction.StakeAmount <= 0)
+                {
+                    return StoreResult<CancelPredictionResponse>.Fail(
+                        409, ErrorCode.PredictionNotCancelable, "Ставку можно отменить только до закрытия приёма прогнозов.");
+                }
+
+                var refund = StakeCancellation.Quote(prediction.StakeAmount, prediction.Coefficient).RefundAmount;
+                if (refund > 0)
+                {
+                    user.Balance += refund;
+                    user.WalletUpdatedAt = now;
+                    _ledger.Add(new LedgerEntryEntity
+                    {
+                        Id = Guid.NewGuid(),
+                        UserId = user.Id,
+                        AmountDelta = refund,
+                        Reason = LedgerReason.Refund,
+                        ReferenceType = LedgerReferenceType.Prediction,
+                        ReferenceId = prediction.Id,
+                        Description = $"Частичный возврат за отмену ставки: {ev.Title}",
+                        CreatedAt = now
+                    });
+                }
+
+                prediction.CanceledAt = now;
+            }
+
+            return StoreResult<CancelPredictionResponse>.Ok(
+                new CancelPredictionResponse(ToUserPredictionSummaryDto(prediction, ev), user.Balance));
         }
     }
 
@@ -1153,7 +1209,8 @@ public sealed class MockStore
                 CreatedAt: pred.CreatedAt,
                 OgImageUrl: pred.OgImageUrl,
                 Resolution: ev.Resolution,
-                IsWin: pred.IsWin);
+                IsWin: pred.IsWin,
+                CanceledAt: pred.CanceledAt);
 
             return StoreResult<PublicProofDto>.Ok(dto);
         }
@@ -1577,7 +1634,7 @@ public sealed class MockStore
                 ResolvedAt: now);
 
             // Settlement pipeline: calculate payouts, update predictions and credit user wallets/ledgers
-            foreach (var pred in _predictions.Where(p => p.EventId == ev.Id))
+            foreach (var pred in _predictions.Where(p => p.EventId == ev.Id && p.CanceledAt is null))
             {
                 var isWin = pred.OutcomeId == request.WinningOutcomeId;
                 pred.IsWin = isWin;
@@ -1585,7 +1642,7 @@ public sealed class MockStore
                 if (isWin)
                 {
                     var payout = pred.StakeAmount > 0
-                        ? (long)Math.Round(pred.StakeAmount * 1.8m, MidpointRounding.AwayFromZero)
+                        ? (long)Math.Round(pred.StakeAmount * pred.Coefficient, MidpointRounding.AwayFromZero)
                         : 0L;
                     pred.PayoutAmount = payout;
 
@@ -1742,12 +1799,15 @@ public sealed class MockStore
             MyPrediction: card.MyPrediction,
             Description: ev.Description,
             ResolutionRules: ev.ResolutionRules,
-            Resolution: ev.Resolution);
+            Resolution: ev.Resolution,
+            MyPredictions: _predictions.Where(p => p.EventId == ev.Id && p.UserId == currentUserId)
+                .Reverse().Select(p => ToUserPredictionSummaryDto(p, ev)).ToList());
     }
 
     private (List<OutcomeDto> Outcomes, int ParticipantsCount) ComputeOutcomesAndParticipants(EventEntity ev)
     {
-        var eventPredictions = _predictions.Where(p => p.EventId == ev.Id).ToList();
+        var eventPredictions = _predictions.Where(p => p.EventId == ev.Id && p.CanceledAt is null)
+            .GroupBy(p => p.UserId).Select(group => group.Last()).ToList();
         var voteCounts = new Dictionary<Guid, int>();
 
         foreach (var outcome in ev.Outcomes)
@@ -1770,7 +1830,9 @@ public sealed class MockStore
                     Code: o.Code,
                     Title: o.Title,
                     SortOrder: o.SortOrder,
-                    ConsensusPercent: consensus);
+                    ConsensusPercent: consensus,
+                    Coefficient: Math.Round(100m / Math.Max(5m, (decimal?)consensus ?? 100m / ev.Outcomes.Count),
+                        2, MidpointRounding.AwayFromZero));
             })
             .ToList();
 
@@ -1784,7 +1846,7 @@ public sealed class MockStore
             return null;
         }
 
-        var pred = _predictions.FirstOrDefault(p =>
+        var pred = _predictions.LastOrDefault(p =>
             p.EventId == ev.Id && p.UserId == currentUserId.Value);
 
         return pred is null ? null : ToUserPredictionSummaryDto(pred, ev);
@@ -1804,7 +1866,12 @@ public sealed class MockStore
             ThesisText: pred.ThesisText,
             CreatedAt: pred.CreatedAt,
             IsWin: pred.IsWin,
-            PayoutAmount: pred.PayoutAmount);
+            PayoutAmount: pred.PayoutAmount,
+            CanceledAt: pred.CanceledAt,
+            CancellationQuote: pred.StakeAmount > 0 && !pred.IsWin.HasValue
+                ? StakeCancellation.Quote(pred.StakeAmount, pred.Coefficient)
+                : null,
+            Coefficient: pred.Coefficient);
     }
 
     private UserProfileDto ToUserProfileDto(UserEntity user, bool portfolioMode)
@@ -1824,7 +1891,7 @@ public sealed class MockStore
     private UserStatsDto ComputeUserStats(UserEntity user, bool portfolioMode)
     {
         var userPredictions = _predictions
-            .Where(p => p.UserId == user.Id)
+            .Where(p => p.UserId == user.Id && p.CanceledAt is null)
             .Where(p => !portfolioMode || (_events.TryGetValue(p.EventId, out var ev) && ev.Category == EventCategory.Macro))
             .OrderBy(p => p.CreatedAt)
             .ToList();

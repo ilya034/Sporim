@@ -5,7 +5,7 @@ import { EventCardSkeleton } from '../components/EventCardSkeleton'
 import { FilterBar } from '../components/FilterBar'
 import { HeroProof } from '../components/HeroProof'
 import { Icon } from '../components/Icon'
-import type { EventCardItem, EventFilters } from '../types'
+import type { EventCatalogResponse, EventFilters } from '../types'
 
 const initialFilters: EventFilters = {
   search: '',
@@ -14,21 +14,34 @@ const initialFilters: EventFilters = {
 }
 
 export function EventsPage() {
-  const [filters, setFilters] = useState(initialFilters)
-  const [events, setEvents] = useState<EventCardItem[]>([])
+  const [query, setQuery] = useState({ filters: initialFilters, page: 1 })
+  const { filters, page } = query
+  const [catalog, setCatalog] = useState<EventCatalogResponse | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [requestKey, setRequestKey] = useState(0)
+  const events = catalog?.items ?? []
+
+  function changeFilters(nextFilters: EventFilters) {
+    setIsLoading(true)
+    setQuery({ filters: nextFilters, page: 1 })
+  }
+
+  function changePage(nextPage: number) {
+    setIsLoading(true)
+    setQuery({ filters, page: nextPage })
+  }
 
   useEffect(() => {
     let ignore = false
+    const controller = new AbortController()
 
     async function loadEvents() {
       setIsLoading(true)
       setError(null)
       try {
-        const response = await getEvents(filters)
-        if (!ignore) setEvents(response.items)
+        const response = await getEvents(query.filters, query.page, controller.signal)
+        if (!ignore) setCatalog(response)
       } catch (requestError) {
         if (!ignore) {
           setError(
@@ -45,8 +58,9 @@ export function EventsPage() {
     void loadEvents()
     return () => {
       ignore = true
+      controller.abort()
     }
-  }, [filters, requestKey])
+  }, [query, requestKey])
 
   return (
     <>
@@ -73,11 +87,11 @@ export function EventsPage() {
             <h2 id="events-title">События</h2>
           </div>
           {!isLoading && !error && (
-            <span className="result-count">Найдено: {events.length}</span>
+            <span className="result-count" role="status">Найдено: {catalog?.total ?? 0}</span>
           )}
         </div>
 
-        <FilterBar filters={filters} onChange={setFilters} />
+        <FilterBar filters={filters} onChange={changeFilters} />
 
         {isLoading && (
           <div className="events-grid" aria-label="Загрузка событий">
@@ -118,11 +132,22 @@ export function EventsPage() {
             <button
               className="button button-secondary"
               type="button"
-              onClick={() => setFilters(initialFilters)}
+              onClick={() => changeFilters(initialFilters)}
             >
               Сбросить фильтры
             </button>
           </div>
+        )}
+
+        {!isLoading && !error && catalog && (catalog.total > catalog.pageSize || page > 1) && (
+          <nav className="catalog-pagination" aria-label="Страницы событий">
+            <button className="button button-secondary" type="button" disabled={page === 1}
+              onClick={() => changePage(page - 1)}>Назад</button>
+            <span role="status">Страница {page} из {Math.max(page, Math.ceil(catalog.total / catalog.pageSize))}</span>
+            <button className="button button-secondary" type="button"
+              disabled={page * catalog.pageSize >= catalog.total}
+              onClick={() => changePage(page + 1)}>Далее</button>
+          </nav>
         )}
       </section>
 

@@ -20,9 +20,19 @@ export interface Outcome {
   title: string
   sortOrder: number
   consensusPercent: number | null
+  coefficient?: number
+}
+
+export interface CancellationQuote {
+  coefficient: number
+  deductionPercent: 20 | 30 | 50
+  refundAmount: number
 }
 
 export interface UserPredictionSummary {
+  coefficient?: number
+  canceledAt?: string | null
+  cancellationQuote?: CancellationQuote | null
   thesisText?: string | null
   id: string
   shortCode: string
@@ -32,6 +42,7 @@ export interface UserPredictionSummary {
   stakeAmount: number
   createdAt: string
   isWin: boolean | null
+  payoutAmount?: number
 }
 
 export interface EventCardItem {
@@ -49,6 +60,7 @@ export interface EventCardItem {
 }
 
 export interface EventDetails extends EventCardItem {
+  myPredictions?: UserPredictionSummary[]
   description: string
   resolutionRules: string
   resolution: {

@@ -115,7 +115,7 @@ public sealed class MockApiIntegrationTests
     }
 
     [Fact]
-    public void Predictions_CreatePrediction_HandlesIdempotencyAndPreventsDoubleDeduction_ScenariosA5AndA6()
+    public void Predictions_ReplaysSameKey_AndCreatesAnotherBetForNewKey()
     {
         var store = new MockStore();
         var idempotencyKey = Guid.NewGuid().ToString();
@@ -155,18 +155,40 @@ public sealed class MockApiIntegrationTests
         Assert.Equal(createdTimestamp, retryAttempt.Value.Prediction.CreatedAt);
         Assert.Equal(createdShortCode, retryAttempt.Value.Prediction.ShortCode);
 
-        // Scenario A6: second attempt with a DIFFERENT Idempotency-Key on the same event -> 200 OK, returns existing prediction
         var secondKeyAttempt = store.CreatePrediction(
             eventId: MockStore.GrandFinalEventId,
             userId: MockStore.VanyaUserId,
             idempotencyKeyRaw: Guid.NewGuid().ToString(),
-            request: new CreatePredictionRequest(MockStore.GrandFinalNoOutcomeId, 500));
+            request: request);
 
-        Assert.True(secondKeyAttempt.IsSuccess);
-        Assert.Equal(200, secondKeyAttempt.StatusCode);
-        Assert.True(secondKeyAttempt.Value!.IsDuplicateReplay);
-        Assert.Equal(initialBalance - 250, secondKeyAttempt.Value.UpdatedBalance);
-        Assert.Equal(MockStore.GrandFinalYesOutcomeId, secondKeyAttempt.Value.Prediction.OutcomeId);
+        Assert.Equal(201, secondKeyAttempt.StatusCode);
+        Assert.False(secondKeyAttempt.Value!.IsDuplicateReplay);
+        Assert.Equal(initialBalance - 500, secondKeyAttempt.Value.UpdatedBalance);
+        Assert.NotEqual(firstAttempt.Value.Prediction.Id, secondKeyAttempt.Value.Prediction.Id);
+        var details = store.GetEventDetails(MockStore.GrandFinalEventId, MockStore.VanyaUserId).Value!;
+        Assert.Equal(new[] { secondKeyAttempt.Value.Prediction.Id, firstAttempt.Value.Prediction.Id },
+            details.MyPredictions!.Select(prediction => prediction.Id));
+    }
+
+    [Fact]
+    public void Predictions_RejectsStaleCoefficientWithoutDeductingBalance()
+    {
+        var store = new MockStore();
+        var user = MockStore.VanyaUserId;
+        var eventId = MockStore.GrandFinalEventId;
+        var outcomeId = MockStore.GrandFinalNoOutcomeId;
+        var originalQuote = store.GetEventDetails(eventId, user).Value!.Outcomes.Single(o => o.Id == outcomeId).Coefficient;
+        Assert.Equal(2.84m, originalQuote);
+
+        Assert.True(store.CreatePrediction(eventId, MockStore.ArtemUserId, Guid.NewGuid().ToString(),
+            new CreatePredictionRequest(outcomeId, 100)).IsSuccess);
+
+        var startingBalance = store.GetWallet(user).Value!.Balance;
+        var stale = store.CreatePrediction(eventId, user, Guid.NewGuid().ToString(),
+            new CreatePredictionRequest(outcomeId, 100, ExpectedCoefficient: originalQuote));
+        Assert.Equal(409, stale.StatusCode);
+        Assert.Equal(ErrorCode.CoefficientChanged, stale.Error!.Code);
+        Assert.Equal(startingBalance, store.GetWallet(user).Value!.Balance);
     }
 
     [Fact]
@@ -317,7 +339,10 @@ public sealed class MockApiIntegrationTests
         Assert.True(predResult.IsSuccess);
         var balanceAfterStake = predResult.Value!.UpdatedBalance;
 
-        // Moderator resolves event -> Vanya receives payout (100 * 1.8 = 180)
+        Assert.Equal(2m, predResult.Value.Prediction.Coefficient);
+        Assert.Equal(1m, store.GetEventDetails(draftId, null).Value!.Outcomes[0].Coefficient);
+
+        // A new quote does not change the first bet's payout (100 * 2 = 200).
         var resolveResult = store.ResolveEvent(
             MockStore.ModeratorUserId,
             draftId,
@@ -331,10 +356,10 @@ public sealed class MockApiIntegrationTests
         Assert.NotNull(resolveResult.Value.Resolution);
 
         var walletAfterResolve = store.GetWallet(MockStore.VanyaUserId).Value!;
-        Assert.Equal(balanceAfterStake + 180, walletAfterResolve.Balance);
+        Assert.Equal(balanceAfterStake + 200, walletAfterResolve.Balance);
         Assert.Contains(walletAfterResolve.Transactions, t =>
             t.Reason == LedgerReason.PredictionPayout &&
             t.ReferenceId == draftId &&
-            t.AmountDelta == 180);
+            t.AmountDelta == 200);
     }
 }

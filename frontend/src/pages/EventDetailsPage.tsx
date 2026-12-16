@@ -1,3 +1,4 @@
+import { CancelStake } from '../components/CancelStake'
 import { attemptSlot, readAttempt, PredictionRejected, type PredictionAttempt } from '../api/predictionAttempt'
 import { PredictionReview } from '../components/PredictionReview'
 import '../components/prediction-review.css'
@@ -8,7 +9,7 @@ import { acceptsPredictions, sessionHeaders, submitPrediction } from '../api/pre
 import { EventVisual } from '../components/EventVisual'
 import { Icon } from '../components/Icon'
 import { useWallet } from '../components/WalletProvider'
-import type { EventDetails } from '../types'
+import type { EventDetails, UserPredictionSummary } from '../types'
 import {
   categoryLabels,
   formatCompactNumber,
@@ -37,14 +38,13 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
   const [stakeInput, setStakeInput] = useState('100')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submissionError, setSubmissionError] = useState('')
-  const request = useRef<{ outcomeId: string; stake: number; key: string } | null>(null)
   const submitting = useRef(false)
   const [argumentOpen, setArgumentOpen] = useState(false)
   const [thesis, setThesis] = useState('')
   const [review, setReview] = useState<PredictionAttempt | null>(null)
   const [pending, setPending] = useState(false)
   const [slot, setSlot] = useState('')
-  const [receiptBalance, setReceiptBalance] = useState<number | null>(null)
+  const [receipt, setReceipt] = useState<{ id: string; balance: number } | null>(null)
   const [deadlinePassed, setDeadlinePassed] = useState(false)
   const [event, setEvent] = useState<EventDetails | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -102,14 +102,6 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
     return () => window.clearInterval(timer)
   }, [event])
 
-  useEffect(() => {
-    if (event?.myPrediction && slot) {
-      sessionStorage.removeItem(slot)
-      setReview(null)
-      setPending(false)
-    }
-  }, [event?.myPrediction, slot])
-
   if (isLoading) {
     return (
       <div className="page-container details-loading" aria-label="Загрузка события">
@@ -149,12 +141,12 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
 
   const currentEvent = event
   const isOpen = !deadlinePassed && acceptsPredictions(event)
-  const canPredict = isOpen && !event.myPrediction
+  const predictions = event.myPredictions ?? (event.myPrediction ? [event.myPrediction] : [])
   const needsLogin = !isDemo && !sessionHeaders()
 
   async function handlePrediction(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault()
-    if (submitting.current || !canPredict || needsLogin || !wallet) return
+    if (submitting.current || !isOpen || needsLogin || !wallet) return
     const stake = Number(stakeInput)
     if (!acceptsPredictions(currentEvent)) {
       setDeadlinePassed(true)
@@ -170,20 +162,18 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
     }
 
     if (!slot || review) return
-    if (request.current?.outcomeId !== outcomeId || request.current.stake !== stake) {
-      request.current = { outcomeId, stake, key: crypto.randomUUID() }
-    }
+    const expectedCoefficient = currentEvent.outcomes.find(item => item.id === outcomeId)?.coefficient
     const explanation = thesis.trim()
     setSubmissionError('')
     setReview({
-      key: request.current.key,
-      body: { outcomeId, stake, ...(explanation && { thesis: explanation }) },
+      key: crypto.randomUUID(),
+      body: { outcomeId, stake, expectedCoefficient, ...(explanation && { thesis: explanation }) },
     })
   }
 
   async function confirmPrediction() {
     if (!review || !slot || submitting.current || needsLogin) return
-    const { outcomeId, stake } = review.body
+    const { stake } = review.body
     if (!pending) {
       if (!acceptsPredictions(currentEvent)) {
         setDeadlinePassed(true)
@@ -196,7 +186,6 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
         return
       }
     }
-    request.current = { outcomeId, stake, key: review.key }
     submitting.current = true
     setIsSubmitting(true)
     setSubmissionError('')
@@ -207,27 +196,28 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
       }
       sessionStorage.setItem(slot, JSON.stringify(review))
       setPending(true)
-      const { prediction } = await submitPrediction(currentEvent, { outcomeId, stake }, request.current.key, isDemo)
-        .then(result => {
-          if (!Number.isSafeInteger(result?.updatedBalance) || result.updatedBalance < 0
-              || !result.prediction?.id || !Number.isFinite(Date.parse(result.prediction.createdAt))
-              || typeof result.prediction.outcomeTitle !== 'string'
-              || !Number.isSafeInteger(result.prediction.stakeAmount)) {
-            throw new Error('Ответ сервера неполный. Повтори отправку')
-          }
-          setReceiptBalance(result.updatedBalance)
-          return result
-        })
+      const { prediction, updatedBalance } = await submitPrediction(currentEvent, review.body, review.key, isDemo)
+      if (!Number.isSafeInteger(updatedBalance) || updatedBalance < 0
+          || !prediction?.id || !Number.isFinite(Date.parse(prediction.createdAt))
+          || typeof prediction.outcomeTitle !== 'string'
+          || !Number.isSafeInteger(prediction.stakeAmount)) {
+        throw new Error('Ответ сервера неполный. Повтори отправку')
+      }
       sessionStorage.removeItem(slot)
-      setEvent({ ...currentEvent, myPrediction: prediction })
-      window.dispatchEvent(new Event('sporim:wallet-changed'))
+      setReview(null)
+      setPending(false)
+      setThesis('')
+      setArgumentOpen(false)
+      updatePrediction(prediction, updatedBalance)
     } catch (cause) {
       if (cause instanceof PredictionRejected || isDemo) {
         sessionStorage.removeItem(slot)
         setReview(null)
         setPending(false)
-        request.current = null
-        if (cause instanceof PredictionRejected && cause.closed) setDeadlinePassed(true)
+        if (cause instanceof PredictionRejected) {
+          if (cause.closed) setDeadlinePassed(true)
+          if (cause.coefficientChanged) setRequestKey(value => value + 1)
+        }
         window.dispatchEvent(new Event('sporim:wallet-changed'))
       }
       if (cause instanceof DOMException && cause.name === 'TimeoutError') {
@@ -242,6 +232,12 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
       setIsSubmitting(false)
     }
   }
+  function updatePrediction(prediction: UserPredictionSummary, balance: number) {
+    setRequestKey(value => value + 1)
+    setReceipt({ id: prediction.id, balance })
+    window.dispatchEvent(new Event('sporim:wallet-changed'))
+  }
+
   const winningOutcomeId = event.resolution?.winningOutcomeId
 
   return (
@@ -311,24 +307,24 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
             <p className="section-caption">Мнение участников</p>
           </div>
 
-          {review && !event.myPrediction && (pending || isOpen) ? (
+          {review && (pending || isOpen) ? (
             <PredictionReview attempt={review} pending={pending} busy={isSubmitting}
               outcome={event.outcomes.find(item => item.id === review.body.outcomeId)?.title ?? review.body.outcomeId}
               onConfirm={confirmPrediction} onEdit={() => { setReview(null); setSubmissionError('') }} />
           ) : (
           <form onSubmit={handlePrediction}>
             <fieldset className="outcome-list prediction-outcomes" disabled={isSubmitting}>
-              <legend className="prediction-legend">{canPredict ? 'Выбери исход' : 'Исходы события'}</legend>
+              <legend className="prediction-legend">{isOpen ? 'Выбери исход' : 'Исходы события'}</legend>
               {event.outcomes.map((outcome, index) => {
                 const isWinner = winningOutcomeId === outcome.id
-                const isMine = event.myPrediction?.outcomeId === outcome.id
-                const OutcomeContainer = canPredict ? 'label' : 'div'
+                const isMine = predictions.some(item => !item.canceledAt && item.outcomeId === outcome.id)
+                const OutcomeContainer = isOpen ? 'label' : 'div'
                 return (
                   <OutcomeContainer
-                    className={`outcome-option ${index === 0 ? 'yes' : 'no'}${isWinner ? ' winner' : ''}${canPredict ? ' selectable' : ''}${canPredict && outcomeId === outcome.id ? ' selected' : ''}`}
+                    className={`outcome-option ${index === 0 ? 'yes' : 'no'}${isWinner ? ' winner' : ''}${isOpen ? ' selectable' : ''}${isOpen && outcomeId === outcome.id ? ' selected' : ''}`}
                     key={outcome.id}
                   >
-                    {canPredict && (
+                    {isOpen && (
                       <input
                         type="radio"
                         name="prediction-outcome"
@@ -343,7 +339,10 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
                       <span>{outcome.code === 'YES' ? 'Да' : 'Нет'}</span>
                       <div>
                         <h3>{outcome.title}</h3>
-                        {isMine && <small>Ваш прогноз · {event.myPrediction?.stakeAmount} баллов</small>}
+                        {isOpen && outcome.coefficient !== undefined && (
+                          <small>Коэффициент {outcome.coefficient.toLocaleString('ru-RU', { minimumFractionDigits: 2 })}</small>
+                        )}
+                        {isMine && <small>Есть активный прогноз</small>}
                         {isWinner && <small><Icon name="check" size={15} /> Победивший исход</small>}
                       </div>
                       <strong>{outcome.consensusPercent ?? 0}%</strong>
@@ -356,20 +355,7 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
               })}
             </fieldset>
 
-            {event.myPrediction ? (
-              <div className="panel-note" role="status">
-                <span>Прогноз зафиксирован</span>
-                {event.myPrediction.outcomeTitle} · {event.myPrediction.stakeAmount} б.
-                {event.myPrediction.thesisText && <small>Пояснение · {event.myPrediction.thesisText}</small>}
-                <small>{isDemo ? 'Время в деморежиме' : 'Серверное время'} · <time dateTime={event.myPrediction.createdAt}>
-                  {new Date(event.myPrediction.createdAt).toLocaleString('ru-RU')}</time></small>
-                {receiptBalance !== null ? <small>Баланс после отправки · {receiptBalance} б.</small>
-                  : wallet && <small>Текущий баланс · {wallet.balance} б.</small>}
-                {event.myPrediction.shortCode && (
-                  <small>Код подтверждения · {event.myPrediction.shortCode}</small>
-                )}
-              </div>
-            ) : canPredict ? (
+            {isOpen ? (
               <fieldset className="prediction-form panel-note" disabled={isSubmitting || needsLogin || !wallet}>
                 <button type="button" className="button button-secondary"
                   aria-expanded={argumentOpen} aria-controls="prediction-argument"
@@ -413,7 +399,41 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
             {submissionError && <p className="prediction-error" role="alert">{submissionError}</p>}
           </form>
           )}
-          {review && !event.myPrediction && (pending || isOpen) && submissionError &&
+          {predictions.length > 0 && (
+            <section aria-label="Мои ставки">
+              <h3>Мои ставки</h3>
+              {predictions.map(prediction => (
+                <div key={prediction.id}>
+                  <div className="panel-note" role="status">
+                    <span>{prediction.canceledAt ? 'Ставка отменена' : 'Прогноз зафиксирован'}</span>
+                    {prediction.canceledAt && prediction.cancellationQuote && (
+                      <small>Возвращено · {prediction.cancellationQuote.refundAmount} б.</small>
+                    )}
+                    {prediction.outcomeTitle} · {prediction.stakeAmount} б.
+                    {prediction.coefficient !== undefined && (
+                      <small>Коэффициент ставки · {prediction.coefficient.toLocaleString('ru-RU', { minimumFractionDigits: 2 })}</small>
+                    )}
+                    {prediction.isWin === true && prediction.payoutAmount !== undefined && (
+                      <small>Выплачено · {prediction.payoutAmount} б.</small>
+                    )}
+                    {prediction.thesisText && <small>Пояснение · {prediction.thesisText}</small>}
+                    <small>{isDemo ? 'Время в деморежиме' : 'Серверное время'} · <time dateTime={prediction.createdAt}>
+                      {new Date(prediction.createdAt).toLocaleString('ru-RU')}</time></small>
+                    {receipt?.id === prediction.id ? <small>{prediction.canceledAt ? 'Баланс после отмены' : 'Баланс после отправки'} · {receipt.balance} б.</small>
+                      : null}
+                    {prediction.shortCode && (
+                      <small>Код подтверждения · {prediction.shortCode}</small>
+                    )}
+                  </div>
+                  {prediction.cancellationQuote && !prediction.canceledAt && (
+                    <CancelStake event={event} prediction={prediction} isDemo={isDemo}
+                      canCancel={isOpen && !needsLogin} onCanceled={updatePrediction} />
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
+          {review && (pending || isOpen) && submissionError &&
             <p className="prediction-error" role="alert">{submissionError}</p>}
         </section>
 

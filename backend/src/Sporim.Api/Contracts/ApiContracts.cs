@@ -27,7 +27,8 @@ public sealed record OutcomeDto(
     string Code,
     string Title,
     int SortOrder,
-    double? ConsensusPercent);
+    double? ConsensusPercent,
+    decimal Coefficient);
 
 public sealed record ResolutionDto(
     Guid WinningOutcomeId,
@@ -46,7 +47,14 @@ public sealed record UserPredictionSummaryDto(
     string? ThesisText,
     DateTimeOffset CreatedAt,
     bool? IsWin,
-    long? PayoutAmount);
+    long? PayoutAmount,
+    DateTimeOffset? CanceledAt = null,
+    CancellationQuoteDto? CancellationQuote = null,
+    decimal? Coefficient = null);
+
+public sealed record CancellationQuoteDto(decimal Coefficient, int DeductionPercent, long RefundAmount);
+
+public sealed record CancelPredictionResponse(UserPredictionSummaryDto Prediction, long UpdatedBalance);
 
 public record EventCardItemDto(
     Guid Id,
@@ -75,7 +83,8 @@ public sealed record EventDetailsDto(
     UserPredictionSummaryDto? MyPrediction,
     string Description,
     string ResolutionRules,
-    ResolutionDto? Resolution) : EventCardItemDto(
+    ResolutionDto? Resolution,
+    List<UserPredictionSummaryDto>? MyPredictions = null) : EventCardItemDto(
         Id,
         Slug,
         Category,
@@ -98,7 +107,8 @@ public sealed record CreatePredictionRequest(
     Guid OutcomeId,
     long Stake,
     string? Thesis = null,
-    int? EstimatedProbability = null);
+    int? EstimatedProbability = null,
+    decimal? ExpectedCoefficient = null);
 
 public sealed record CreatePredictionResponse(
     UserPredictionSummaryDto Prediction,
@@ -141,7 +151,8 @@ public sealed record PublicProofDto(
     DateTimeOffset CreatedAt,
     string? OgImageUrl,
     ResolutionDto? Resolution,
-    bool? IsWin);
+    bool? IsWin,
+    DateTimeOffset? CanceledAt = null);
 
 public sealed record WalletTransactionDto(
     Guid Id,
