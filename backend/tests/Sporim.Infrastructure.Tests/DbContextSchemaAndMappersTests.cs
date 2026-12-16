@@ -65,7 +65,9 @@ public sealed class DbContextSchemaAndMappersTests
         Assert.Contains("chk_events_accept_until_lte_event_date", ddl);
         Assert.Contains("chk_wallets_balance_non_negative", ddl);
         Assert.Contains("ux_ledger_idempotency", ddl);
-        Assert.Contains("ux_predictions_user_event", ddl);
+        Assert.Contains("ix_predictions_user_event", ddl);
+        Assert.Contains("chk_predictions_coefficient_positive", ddl);
+        Assert.Contains("canceled_at", ddl);
         Assert.Contains("ux_predictions_idempotency_key", ddl);
         Assert.Contains("ux_predictions_short_code", ddl);
         Assert.Contains("ix_outbox_messages_unprocessed", ddl);
@@ -146,11 +148,16 @@ public sealed class DbContextSchemaAndMappersTests
             EstimatedProbability.Create(75).Value,
             ThesisText.CreateOptional("Сильнее драфты.").Value,
             IdempotencyKey.New(),
-            Now).Value;
+            Now,
+            2.15m).Value;
+        Assert.True(prediction.Cancel(Now.AddMinutes(5)).IsSuccess);
 
         var rehydratedPrediction = PredictionMapper.ToDomain(PredictionMapper.ToEntity(prediction));
         Assert.Equal(prediction.ShortCode, rehydratedPrediction.ShortCode);
         Assert.Equal(prediction.EstimatedProbability, rehydratedPrediction.EstimatedProbability);
+        Assert.Equal(2.15m, rehydratedPrediction.Coefficient);
+        Assert.Equal(Now.AddMinutes(5), rehydratedPrediction.CanceledAtUtc);
+        Assert.True(rehydratedPrediction.IsCanceled);
         Assert.Empty(rehydratedPrediction.DomainEvents);
 
         var resolution = EventResolution.Create(

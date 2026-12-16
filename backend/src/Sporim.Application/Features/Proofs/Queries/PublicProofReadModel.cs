@@ -13,4 +13,5 @@ public sealed record PublicProofReadModel(
     DateTimeOffset CreatedAtUtc,
     string? OgImageUrl,
     ResolutionReadModel? Resolution,
-    bool? IsWin);
+    bool? IsWin,
+    DateTimeOffset? CanceledAtUtc = null);

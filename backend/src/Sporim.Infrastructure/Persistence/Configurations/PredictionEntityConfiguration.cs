@@ -12,6 +12,7 @@ internal sealed class PredictionEntityConfiguration : IEntityTypeConfiguration<P
         builder.ToTable("predictions", table =>
         {
             table.HasCheckConstraint("chk_predictions_stake_non_negative", "stake_amount >= 0");
+            table.HasCheckConstraint("chk_predictions_coefficient_positive", "coefficient > 0");
             table.HasCheckConstraint(
                 "chk_predictions_estimated_probability_range",
                 "estimated_probability IS NULL OR (estimated_probability >= 1 AND estimated_probability <= 99)");
@@ -44,6 +45,12 @@ internal sealed class PredictionEntityConfiguration : IEntityTypeConfiguration<P
             .HasColumnName("stake_amount")
             .IsRequired();
 
+        builder.Property(p => p.Coefficient)
+            .HasColumnName("coefficient")
+            .HasPrecision(10, 2)
+            .HasDefaultValue(1.8m)
+            .IsRequired();
+
         builder.Property(p => p.EstimatedProbability)
             .HasColumnName("estimated_probability");
 
@@ -60,6 +67,10 @@ internal sealed class PredictionEntityConfiguration : IEntityTypeConfiguration<P
             .HasColumnType("timestamptz")
             .HasDefaultValueSql("clock_timestamp()")
             .IsRequired();
+
+        builder.Property(p => p.CanceledAtUtc)
+            .HasColumnName("canceled_at")
+            .HasColumnType("timestamptz");
 
         builder.HasOne(p => p.User)
             .WithMany()
@@ -85,8 +96,7 @@ internal sealed class PredictionEntityConfiguration : IEntityTypeConfiguration<P
             .IsUnique();
 
         builder.HasIndex(p => new { p.UserId, p.EventId })
-            .HasDatabaseName("ux_predictions_user_event")
-            .IsUnique();
+            .HasDatabaseName("ix_predictions_user_event");
 
         builder.HasIndex(p => new { p.EventId, p.OutcomeId })
             .HasDatabaseName("ix_predictions_event_outcome");

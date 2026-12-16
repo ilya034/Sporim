@@ -13,4 +13,7 @@ public sealed record UserPredictionSummaryReadModel(
     string? ThesisText,
     DateTimeOffset CreatedAtUtc,
     bool? IsWin,
-    long? PayoutAmount);
+    long? PayoutAmount,
+    DateTimeOffset? CanceledAtUtc = null,
+    CancellationQuoteReadModel? CancellationQuote = null,
+    decimal? Coefficient = null);

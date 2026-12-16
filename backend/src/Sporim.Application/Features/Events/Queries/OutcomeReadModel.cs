@@ -7,4 +7,5 @@ public sealed record OutcomeReadModel(
     string Code,
     string Title,
     short SortOrder,
-    double? ConsensusPercent);
+    double? ConsensusPercent,
+    decimal Coefficient);

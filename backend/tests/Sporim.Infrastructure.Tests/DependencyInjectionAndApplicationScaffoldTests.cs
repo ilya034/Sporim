@@ -80,6 +80,7 @@ public sealed class DependencyInjectionAndApplicationScaffoldTests
         Assert.NotNull(sp.GetRequiredService<IDateTimeProvider>());
         Assert.NotNull(sp.GetRequiredService<IShortCodeGenerator>());
         Assert.NotNull(sp.GetRequiredService<PredictionPlacementService>());
+        Assert.NotNull(sp.GetRequiredService<PredictionCancellationService>());
         Assert.NotNull(sp.GetRequiredService<EventModerationService>());
         Assert.NotNull(sp.GetRequiredService<EventResolutionService>());
         Assert.NotNull(sp.GetRequiredService<EventSettlementService>());

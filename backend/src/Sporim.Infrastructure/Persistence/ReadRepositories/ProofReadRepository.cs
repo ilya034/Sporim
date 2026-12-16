@@ -43,6 +43,7 @@ internal sealed class ProofReadRepository(SporimDbContext dbContext) : IProofRea
                 p.EstimatedProbability,
                 p.ThesisText,
                 p.CreatedAtUtc,
+                p.CanceledAtUtc,
                 OgImageUrl = p.ProofMedia != null ? p.ProofMedia.OgImageUrl : null,
                 IsWin = p.Settlement != null ? (bool?)p.Settlement.IsWin : null,
                 Resolution = p.Event.Resolution == null
@@ -97,6 +98,7 @@ internal sealed class ProofReadRepository(SporimDbContext dbContext) : IProofRea
             row.CreatedAtUtc,
             row.OgImageUrl,
             resolution,
-            row.IsWin);
+            row.IsWin,
+            row.CanceledAtUtc);
     }
 }

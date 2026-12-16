@@ -18,11 +18,18 @@ internal static class PredictionMapper
             EventId = prediction.EventId.Value,
             OutcomeId = prediction.OutcomeId.Value,
             StakeAmount = prediction.StakeAmount.Value,
+            Coefficient = prediction.Coefficient,
             EstimatedProbability = prediction.EstimatedProbability?.Value,
             ThesisText = prediction.Thesis?.Value,
             IdempotencyKey = prediction.IdempotencyKey.Value,
-            CreatedAtUtc = prediction.CreatedAtUtc
+            CreatedAtUtc = prediction.CreatedAtUtc,
+            CanceledAtUtc = prediction.CanceledAtUtc
         };
+    }
+
+    public static void ApplyToEntity(Prediction prediction, PredictionEntity entity)
+    {
+        entity.CanceledAtUtc = prediction.CanceledAtUtc;
     }
 
     public static Prediction ToDomain(PredictionEntity entity)
@@ -48,6 +55,8 @@ internal static class PredictionMapper
             estimatedProbability,
             thesis,
             idempotencyKey,
-            entity.CreatedAtUtc);
+            entity.CreatedAtUtc,
+            entity.Coefficient,
+            entity.CanceledAtUtc);
     }
 }

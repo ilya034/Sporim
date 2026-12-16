@@ -11,6 +11,9 @@ public interface IPredictionRepository
     Task<Prediction?> GetByUserAndEventAsync(UserId userId, EventId eventId,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<Prediction>> ListByUserAndEventAsync(UserId userId, EventId eventId,
+        CancellationToken cancellationToken = default);
+
     Task<Prediction?> GetByIdempotencyKeyAsync(IdempotencyKey idempotencyKey,
         CancellationToken cancellationToken = default);
 

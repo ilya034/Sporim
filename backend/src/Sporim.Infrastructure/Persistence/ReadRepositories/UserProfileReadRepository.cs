@@ -101,7 +101,9 @@ internal sealed class UserProfileReadRepository(
     {
         var totalPredictions = await dbContext.Predictions
             .AsNoTracking()
-            .CountAsync(p => p.UserId == userId.Value && p.Event!.Category == category, cancellationToken);
+            .CountAsync(
+                p => p.UserId == userId.Value && p.CanceledAtUtc == null && p.Event!.Category == category,
+                cancellationToken);
 
         var settled = await dbContext.PredictionSettlements
             .AsNoTracking()

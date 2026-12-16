@@ -16,5 +16,6 @@ public sealed record EventDetailsReadModel(
     int ParticipantsCount,
     IReadOnlyList<OutcomeReadModel> Outcomes,
     UserPredictionSummaryReadModel? MyPrediction,
+    IReadOnlyList<UserPredictionSummaryReadModel> MyPredictions,
     ResolutionReadModel? Resolution,
     string? ModeratorComment);

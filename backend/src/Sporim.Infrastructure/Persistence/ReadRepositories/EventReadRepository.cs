@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Sporim.Application.Common.Pagination;
 using Sporim.Application.Features.Events.Queries;
 using Sporim.Domain.Events.Enums;
+using Sporim.Domain.Predictions;
 using Sporim.Domain.Primitives.Ids;
 using Sporim.Infrastructure.Persistence.Entities;
 
@@ -110,7 +111,7 @@ internal sealed class EventReadRepository(SporimDbContext dbContext) : IEventRea
                     e.AcceptUntilUtc,
                     participantsCount,
                     outcomes,
-                    myPredictionsByEvent.GetValueOrDefault(e.Id));
+                    myPredictionsByEvent.GetValueOrDefault(e.Id)?.FirstOrDefault());
             })
             .ToList()
             .AsReadOnly();
@@ -142,11 +143,13 @@ internal sealed class EventReadRepository(SporimDbContext dbContext) : IEventRea
             ? await LoadUserPredictionsAsync(currentUserId.Value, [entity.Id], cancellationToken)
             : [];
 
+        var myPredictions = myPredictionsByEvent.GetValueOrDefault(entity.Id) ?? [];
+
         return MapDetails(
             entity,
             normalizedNow,
             countsByEvent.GetValueOrDefault(entity.Id),
-            myPredictionsByEvent.GetValueOrDefault(entity.Id));
+            myPredictions);
     }
 
     public async Task<IReadOnlyList<EventDetailsReadModel>> ListForModerationAsync(
@@ -179,7 +182,7 @@ internal sealed class EventReadRepository(SporimDbContext dbContext) : IEventRea
         var countsByEvent = await LoadOutcomeCountsAsync(eventIds, cancellationToken);
 
         return events
-            .Select(e => MapDetails(e, normalizedNow, countsByEvent.GetValueOrDefault(e.Id), null))
+            .Select(e => MapDetails(e, normalizedNow, countsByEvent.GetValueOrDefault(e.Id), []))
             .ToList()
             .AsReadOnly();
     }
@@ -188,15 +191,21 @@ internal sealed class EventReadRepository(SporimDbContext dbContext) : IEventRea
         IReadOnlyCollection<Guid> eventIds,
         CancellationToken cancellationToken)
     {
-        var grouped = await dbContext.Predictions
+        var activeRows = await dbContext.Predictions
             .AsNoTracking()
-            .Where(p => eventIds.Contains(p.EventId))
-            .GroupBy(p => new { p.EventId, p.OutcomeId })
-            .Select(g => new { g.Key.EventId, g.Key.OutcomeId, Count = g.Count() })
+            .Where(p => eventIds.Contains(p.EventId) && p.CanceledAtUtc == null)
+            .Select(p => new { p.EventId, p.UserId, p.OutcomeId, p.CreatedAtUtc, p.Id })
             .ToListAsync(cancellationToken);
 
+        var latestByUserPerEvent = activeRows
+            .GroupBy(p => (p.EventId, p.UserId))
+            .Select(g => g
+                .OrderByDescending(p => p.CreatedAtUtc)
+                .ThenByDescending(p => p.Id)
+                .First());
+
         var result = new Dictionary<Guid, Dictionary<Guid, int>>();
-        foreach (var row in grouped)
+        foreach (var row in latestByUserPerEvent)
         {
             if (!result.TryGetValue(row.EventId, out var outcomeCounts))
             {
@@ -204,13 +213,13 @@ internal sealed class EventReadRepository(SporimDbContext dbContext) : IEventRea
                 result[row.EventId] = outcomeCounts;
             }
 
-            outcomeCounts[row.OutcomeId] = row.Count;
+            outcomeCounts[row.OutcomeId] = outcomeCounts.GetValueOrDefault(row.OutcomeId) + 1;
         }
 
         return result;
     }
 
-    private async Task<Dictionary<Guid, UserPredictionSummaryReadModel>> LoadUserPredictionsAsync(
+    private async Task<Dictionary<Guid, IReadOnlyList<UserPredictionSummaryReadModel>>> LoadUserPredictionsAsync(
         UserId userId,
         IReadOnlyCollection<Guid> eventIds,
         CancellationToken cancellationToken)
@@ -218,6 +227,7 @@ internal sealed class EventReadRepository(SporimDbContext dbContext) : IEventRea
         var rows = await dbContext.Predictions
             .AsNoTracking()
             .Where(p => p.UserId == userId.Value && eventIds.Contains(p.EventId))
+            .OrderByDescending(p => p.CreatedAtUtc)
             .Select(p => new
             {
                 p.EventId,
@@ -226,35 +236,42 @@ internal sealed class EventReadRepository(SporimDbContext dbContext) : IEventRea
                 p.OutcomeId,
                 OutcomeTitle = p.Outcome!.Title,
                 p.StakeAmount,
+                p.Coefficient,
                 p.EstimatedProbability,
                 p.ThesisText,
                 p.CreatedAtUtc,
+                p.CanceledAtUtc,
                 IsWin = p.Settlement != null ? (bool?)p.Settlement.IsWin : null,
                 PayoutAmount = p.Settlement != null ? (long?)p.Settlement.PayoutAmount : null
             })
             .ToListAsync(cancellationToken);
 
-        return rows.ToDictionary(
-            r => r.EventId,
-            r => new UserPredictionSummaryReadModel(
-                new PredictionId(r.Id),
-                r.ShortCode,
-                EventReadQueryHelpers.BuildProofUrl(r.ShortCode),
-                new OutcomeId(r.OutcomeId),
-                r.OutcomeTitle,
-                r.StakeAmount,
-                r.EstimatedProbability,
-                r.ThesisText,
-                r.CreatedAtUtc,
-                r.IsWin,
-                r.PayoutAmount));
+        return rows
+            .GroupBy(r => r.EventId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<UserPredictionSummaryReadModel>)g.Select(r => new UserPredictionSummaryReadModel(
+                    new PredictionId(r.Id),
+                    r.ShortCode,
+                    EventReadQueryHelpers.BuildProofUrl(r.ShortCode),
+                    new OutcomeId(r.OutcomeId),
+                    r.OutcomeTitle,
+                    r.StakeAmount,
+                    r.EstimatedProbability,
+                    r.ThesisText,
+                    r.CreatedAtUtc,
+                    r.IsWin,
+                    r.PayoutAmount,
+                    r.CanceledAtUtc,
+                    EventReadQueryHelpers.BuildCancellationQuote(r.StakeAmount, r.Coefficient, r.IsWin),
+                    r.Coefficient)).ToList().AsReadOnly());
     }
 
     private static EventDetailsReadModel MapDetails(
         EventEntity entity,
         DateTimeOffset utcNow,
         Dictionary<Guid, int>? outcomeCounts,
-        UserPredictionSummaryReadModel? myPrediction)
+        IReadOnlyList<UserPredictionSummaryReadModel> myPredictions)
     {
         var participantsCount = outcomeCounts?.Values.Sum() ?? 0;
         var outcomes = MapOutcomes(
@@ -275,7 +292,8 @@ internal sealed class EventReadRepository(SporimDbContext dbContext) : IEventRea
             entity.AcceptUntilUtc,
             participantsCount,
             outcomes,
-            myPrediction,
+            myPredictions.FirstOrDefault(),
+            myPredictions,
             resolution,
             entity.ModeratorComment);
     }
@@ -285,8 +303,11 @@ internal sealed class EventReadRepository(SporimDbContext dbContext) : IEventRea
         Dictionary<Guid, int>? outcomeCounts,
         int participantsCount)
     {
-        return outcomes
+        var orderedOutcomes = outcomes
             .OrderBy(o => o.SortOrder)
+            .ToList();
+
+        return orderedOutcomes
             .Select(o =>
             {
                 double? consensus = null;
@@ -296,12 +317,15 @@ internal sealed class EventReadRepository(SporimDbContext dbContext) : IEventRea
                     consensus = Math.Round(count * 100.0 / participantsCount, 1, MidpointRounding.AwayFromZero);
                 }
 
+                var coefficient = PredictionPricing.CalculateOutcomeCoefficient(consensus, orderedOutcomes.Count);
+
                 return new OutcomeReadModel(
                     new OutcomeId(o.Id),
                     o.Code,
                     o.Title,
                     o.SortOrder,
-                    consensus);
+                    consensus,
+                    coefficient);
             })
             .ToList()
             .AsReadOnly();

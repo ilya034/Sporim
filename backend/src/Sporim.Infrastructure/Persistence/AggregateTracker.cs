@@ -1,6 +1,7 @@
 using Sporim.Domain.Analytics;
 using Sporim.Domain.Events;
 using Sporim.Domain.IdentityWallet;
+using Sporim.Domain.Predictions;
 using Sporim.Domain.Primitives;
 using Sporim.Domain.Primitives.Ids;
 using Sporim.Domain.Sharing;
@@ -17,6 +18,7 @@ internal sealed class AggregateTracker
     public TrackedAggregateMap<UserId, User, UserEntity> Users { get; } = new();
     public TrackedAggregateMap<UserId, Wallet, WalletEntity> Wallets { get; } = new();
     public TrackedAggregateMap<EventId, PredictionEvent, EventEntity> Events { get; } = new();
+    public TrackedAggregateMap<PredictionId, Prediction, PredictionEntity> Predictions { get; } = new();
     public TrackedAggregateMap<UserId, UserStats, UserStatsEntity> UserStats { get; } = new();
     public TrackedAggregateMap<PredictionId, ProofMediaMetadata, ProofMediaMetadataEntity> ProofMedia { get; } = new();
 
@@ -33,6 +35,11 @@ internal sealed class AggregateTracker
     public PredictionEvent TrackEvent(PredictionEvent predictionEvent, EventEntity entity)
     {
         return Events.Track(predictionEvent, entity, TrackDomainEvents);
+    }
+
+    public Prediction TrackPrediction(Prediction prediction, PredictionEntity entity)
+    {
+        return Predictions.Track(prediction, entity, TrackDomainEvents);
     }
 
     public EventEntity? UntrackEvent(EventId id)
@@ -105,6 +112,11 @@ internal sealed class AggregateTracker
             EventMapper.ApplyToEntity(predictionEvent, entity, dbContext);
         }
 
+        foreach (var (prediction, entity) in Predictions.Entries)
+        {
+            PredictionMapper.ApplyToEntity(prediction, entity);
+        }
+
         foreach (var (stats, entity) in UserStats.Entries)
         {
             UserStatsMapper.ApplyToEntity(stats, entity);
@@ -149,6 +161,7 @@ internal sealed class AggregateTracker
         Users.Clear();
         Wallets.Clear();
         Events.Clear();
+        Predictions.Clear();
         UserStats.Clear();
         ProofMedia.Clear();
         _eventSources.Clear();

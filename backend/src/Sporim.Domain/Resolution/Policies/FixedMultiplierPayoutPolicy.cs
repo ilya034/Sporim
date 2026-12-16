@@ -38,7 +38,6 @@ public sealed class FixedMultiplierPayoutPolicy : IPayoutPolicy
         var payouts = new Dictionary<PredictionId, Points>(predictions.Count);
         EventId? commonEventId = null;
         var seenPredictionIds = new HashSet<PredictionId>(predictions.Count);
-        var seenUserIds = new HashSet<UserId>(predictions.Count);
 
         foreach (var prediction in predictions)
         {
@@ -64,14 +63,7 @@ public sealed class FixedMultiplierPayoutPolicy : IPayoutPolicy
                     nameof(predictions));
             }
 
-            if (!seenUserIds.Add(prediction.UserId))
-            {
-                throw new ArgumentException(
-                    $"Пользователь {prediction.UserId} имеет более одного прогноза в расчёте выплат.",
-                    nameof(predictions));
-            }
-
-            if (prediction.OutcomeId != winningOutcomeId || prediction.StakeAmount.IsZero)
+            if (prediction.IsCanceled || prediction.OutcomeId != winningOutcomeId || prediction.StakeAmount.IsZero)
             {
                 payouts[prediction.Id] = Points.Zero;
                 continue;

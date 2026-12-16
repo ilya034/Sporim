@@ -40,9 +40,11 @@ internal sealed class PredictionReadRepository(SporimDbContext dbContext) : IPre
                 p.OutcomeId,
                 OutcomeTitle = p.Outcome!.Title,
                 p.StakeAmount,
+                p.Coefficient,
                 p.EstimatedProbability,
                 p.ThesisText,
                 p.CreatedAtUtc,
+                p.CanceledAtUtc,
                 IsWin = p.Settlement != null ? (bool?)p.Settlement.IsWin : null,
                 PayoutAmount = p.Settlement != null ? (long?)p.Settlement.PayoutAmount : null,
                 p.EventId,
@@ -82,7 +84,10 @@ internal sealed class PredictionReadRepository(SporimDbContext dbContext) : IPre
                 r.ThesisText,
                 r.CreatedAtUtc,
                 r.IsWin,
-                r.PayoutAmount);
+                r.PayoutAmount,
+                r.CanceledAtUtc,
+                EventReadQueryHelpers.BuildCancellationQuote(r.StakeAmount, r.Coefficient, r.IsWin),
+                r.Coefficient);
 
             var resolution = r.Resolution is null
                 ? null

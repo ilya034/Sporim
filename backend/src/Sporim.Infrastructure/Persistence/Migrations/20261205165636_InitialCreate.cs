@@ -238,14 +238,17 @@ namespace Sporim.Infrastructure.Persistence.Migrations
                     event_id = table.Column<Guid>(type: "uuid", nullable: false),
                     outcome_id = table.Column<Guid>(type: "uuid", nullable: false),
                     stake_amount = table.Column<long>(type: "bigint", nullable: false),
+                    coefficient = table.Column<decimal>(type: "numeric(10,2)", precision: 10, scale: 2, nullable: false, defaultValue: 1.8m),
                     estimated_probability = table.Column<short>(type: "smallint", nullable: true),
                     thesis_text = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
                     idempotency_key = table.Column<Guid>(type: "uuid", nullable: false),
-                    created_at = table.Column<DateTimeOffset>(type: "timestamptz", nullable: false, defaultValueSql: "clock_timestamp()")
+                    created_at = table.Column<DateTimeOffset>(type: "timestamptz", nullable: false, defaultValueSql: "clock_timestamp()"),
+                    canceled_at = table.Column<DateTimeOffset>(type: "timestamptz", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_predictions", x => x.id);
+                    table.CheckConstraint("chk_predictions_coefficient_positive", "coefficient > 0");
                     table.CheckConstraint("chk_predictions_estimated_probability_range", "estimated_probability IS NULL OR (estimated_probability >= 1 AND estimated_probability <= 99)");
                     table.CheckConstraint("chk_predictions_stake_non_negative", "stake_amount >= 0");
                     table.ForeignKey(
@@ -484,10 +487,9 @@ namespace Sporim.Infrastructure.Persistence.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "ux_predictions_user_event",
+                name: "ix_predictions_user_event",
                 table: "predictions",
-                columns: new[] { "user_id", "event_id" },
-                unique: true);
+                columns: new[] { "user_id", "event_id" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_proof_media_status",

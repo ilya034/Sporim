@@ -17,6 +17,7 @@ public static class DependencyInjection
 
         // Domain services
         services.AddSingleton<PredictionPlacementService>();
+        services.AddSingleton<PredictionCancellationService>();
         services.AddSingleton<EventModerationService>();
         services.AddSingleton<EventResolutionService>();
         services.AddSingleton<EventSettlementService>();
@@ -24,7 +25,7 @@ public static class DependencyInjection
 
         // Domain policies
         services.AddSingleton<IRankPolicy, DefaultRankPolicy>();
-        services.AddSingleton<IPayoutPolicy, ParimutuelPoolPayoutPolicy>();
+        services.AddSingleton<IPayoutPolicy, LockedCoefficientPayoutPolicy>();
 
         return services;
     }

@@ -1,5 +1,7 @@
 using Sporim.Application.Features.Events.Queries;
 using Sporim.Domain.Events.Enums;
+using Sporim.Domain.IdentityWallet.ValueObjects;
+using Sporim.Domain.Predictions;
 using Sporim.Domain.Primitives.Ids;
 using Sporim.Infrastructure.Persistence.Entities;
 
@@ -61,6 +63,20 @@ internal static class EventReadQueryHelpers
     public static string BuildProofUrl(string shortCode)
     {
         return $"/p/{shortCode}";
+    }
+
+    public static CancellationQuoteReadModel? BuildCancellationQuote(
+        long stakeAmount,
+        decimal coefficient,
+        bool? isWin)
+    {
+        if (stakeAmount <= 0 || isWin.HasValue)
+        {
+            return null;
+        }
+
+        var quote = PredictionPricing.QuoteCancellation(Points.FromTrusted(stakeAmount), coefficient);
+        return new CancellationQuoteReadModel(quote.Coefficient, quote.DeductionPercent, quote.RefundAmount.Value);
     }
 
     public static ResolutionReadModel? MapResolution(EventResolutionEntity? resolution)

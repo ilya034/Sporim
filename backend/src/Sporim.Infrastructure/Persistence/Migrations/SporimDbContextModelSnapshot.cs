@@ -385,6 +385,17 @@ namespace Sporim.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("CanceledAtUtc")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("canceled_at");
+
+                    b.Property<decimal>("Coefficient")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasDefaultValue(1.8m)
+                        .HasColumnName("coefficient");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamptz")
@@ -446,11 +457,12 @@ namespace Sporim.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_predictions_user_created_at");
 
                     b.HasIndex("UserId", "EventId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_predictions_user_event");
+                        .HasDatabaseName("ix_predictions_user_event");
 
                     b.ToTable("predictions", null, t =>
                         {
+                            t.HasCheckConstraint("chk_predictions_coefficient_positive", "coefficient > 0");
+
                             t.HasCheckConstraint("chk_predictions_estimated_probability_range", "estimated_probability IS NULL OR (estimated_probability >= 1 AND estimated_probability <= 99)");
 
                             t.HasCheckConstraint("chk_predictions_stake_non_negative", "stake_amount >= 0");

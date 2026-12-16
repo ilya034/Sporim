@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Sporim.Domain.Predictions;
 using Sporim.Domain.Predictions.ValueObjects;
@@ -10,30 +9,73 @@ namespace Sporim.Infrastructure.Persistence.Repositories;
 
 internal sealed class PredictionRepository(SporimDbContext dbContext) : IPredictionRepository
 {
-    public Task<Prediction?> GetByIdAsync(PredictionId id, CancellationToken cancellationToken = default)
+    public async Task<Prediction?> GetByIdAsync(PredictionId id, CancellationToken cancellationToken = default)
     {
-        return FindFirstAsync(p => p.Id == id.Value, cancellationToken);
+        if (dbContext.Tracker.Predictions.TryGet(id, out var cached))
+        {
+            return cached;
+        }
+
+        var entity = await dbContext.Predictions
+            .FirstOrDefaultAsync(p => p.Id == id.Value, cancellationToken);
+
+        return MapAndTrack(entity);
     }
 
-    public Task<Prediction?> GetByShortCodeAsync(ShortCode shortCode, CancellationToken cancellationToken = default)
+    public async Task<Prediction?> GetByShortCodeAsync(ShortCode shortCode, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(shortCode);
-        return FindFirstAsync(p => p.ShortCode == shortCode.Value, cancellationToken);
+
+        if (dbContext.Tracker.Predictions.TryFind(p => p.ShortCode == shortCode, out var cached))
+        {
+            return cached;
+        }
+
+        var entity = await dbContext.Predictions
+            .FirstOrDefaultAsync(p => p.ShortCode == shortCode.Value, cancellationToken);
+
+        return MapAndTrack(entity);
     }
 
-    public Task<Prediction?> GetByUserAndEventAsync(
+    public async Task<Prediction?> GetByUserAndEventAsync(
         UserId userId,
         EventId eventId,
         CancellationToken cancellationToken = default)
     {
-        return FindFirstAsync(p => p.UserId == userId.Value && p.EventId == eventId.Value, cancellationToken);
+        var entity = await dbContext.Predictions
+            .Where(p => p.UserId == userId.Value && p.EventId == eventId.Value)
+            .OrderByDescending(p => p.CreatedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return MapAndTrack(entity);
     }
 
-    public Task<Prediction?> GetByIdempotencyKeyAsync(
+    public async Task<IReadOnlyList<Prediction>> ListByUserAndEventAsync(
+        UserId userId,
+        EventId eventId,
+        CancellationToken cancellationToken = default)
+    {
+        var entities = await dbContext.Predictions
+            .Where(p => p.UserId == userId.Value && p.EventId == eventId.Value)
+            .OrderByDescending(p => p.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => MapAndTrack(entity)!).ToList().AsReadOnly();
+    }
+
+    public async Task<Prediction?> GetByIdempotencyKeyAsync(
         IdempotencyKey idempotencyKey,
         CancellationToken cancellationToken = default)
     {
-        return FindFirstAsync(p => p.IdempotencyKey == idempotencyKey.Value, cancellationToken);
+        if (dbContext.Tracker.Predictions.TryFind(p => p.IdempotencyKey == idempotencyKey, out var cached))
+        {
+            return cached;
+        }
+
+        var entity = await dbContext.Predictions
+            .FirstOrDefaultAsync(p => p.IdempotencyKey == idempotencyKey.Value, cancellationToken);
+
+        return MapAndTrack(entity);
     }
 
     public async Task<IReadOnlyList<Prediction>> ListByEventAsync(
@@ -41,12 +83,11 @@ internal sealed class PredictionRepository(SporimDbContext dbContext) : IPredict
         CancellationToken cancellationToken = default)
     {
         var entities = await dbContext.Predictions
-            .AsNoTracking()
             .Where(p => p.EventId == eventId.Value)
             .OrderBy(p => p.CreatedAtUtc)
             .ToListAsync(cancellationToken);
 
-        return entities.Select(PredictionMapper.ToDomain).ToList().AsReadOnly();
+        return entities.Select(entity => MapAndTrack(entity)!).ToList().AsReadOnly();
     }
 
     public Task<bool> ExistsForEventAsync(EventId eventId, CancellationToken cancellationToken = default)
@@ -62,17 +103,23 @@ internal sealed class PredictionRepository(SporimDbContext dbContext) : IPredict
 
         var entity = PredictionMapper.ToEntity(prediction);
         await dbContext.Predictions.AddAsync(entity, cancellationToken);
-        dbContext.Tracker.TrackDomainEvents(prediction);
+        dbContext.Tracker.TrackPrediction(prediction, entity);
     }
 
-    private async Task<Prediction?> FindFirstAsync(
-        Expression<Func<PredictionEntity, bool>> predicate,
-        CancellationToken cancellationToken)
+    private Prediction? MapAndTrack(PredictionEntity? entity)
     {
-        var entity = await dbContext.Predictions
-            .AsNoTracking()
-            .FirstOrDefaultAsync(predicate, cancellationToken);
+        if (entity is null)
+        {
+            return null;
+        }
 
-        return entity is null ? null : PredictionMapper.ToDomain(entity);
+        var id = new PredictionId(entity.Id);
+        if (dbContext.Tracker.Predictions.TryGet(id, out var cached))
+        {
+            return cached;
+        }
+
+        var prediction = PredictionMapper.ToDomain(entity);
+        return dbContext.Tracker.TrackPrediction(prediction, entity);
     }
 }
