@@ -1,6 +1,8 @@
 import { after, before, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 let vite, api, journal, event
 const originalFetch = globalThis.fetch
@@ -128,4 +130,28 @@ test('demo uses reciprocal odds and refunds from the locked coefficient', async 
   event.outcomes[0].consensusPercent = 71
   const canceled = await api.cancelPrediction(event, prediction.id, true)
   assert.equal(canceled.prediction.cancellationQuote.refundAmount, 50)
+})
+
+test('stake preview rounds payout before subtracting the stake and handles missing odds', async () => {
+  const { StakeSummary } = await vite.ssrLoadModule('/src/components/StakeSummary.tsx')
+  function values(stake, coefficient) {
+    const html = renderToStaticMarkup(createElement(StakeSummary, { stake, coefficient, balance: 1000 }))
+    return Array.from(html.matchAll(/<dd[^>]*>([^<]+)<\/dd>/g), match => match[1])
+  }
+  assert.deepEqual(values(100, 3.45), ['3,45', '345 б.', '+245 б.', '900 б.'])
+  assert.deepEqual(values(50, 1.41), ['1,41', '71 б.', '+21 б.', '950 б.'])
+  assert.deepEqual(values(100), ['—', '—', '—', '900 б.'])
+  assert.deepEqual(values(0, 2).slice(1, 3), ['0 б.', '0 б.'])
+  assert.equal(values(1000, 2).at(-1), '0 б.')
+})
+
+test('balance drop blocks a new confirmation but never double-counts a pending request', async () => {
+  const { PredictionReview } = await vite.ssrLoadModule('/src/components/PredictionReview.tsx')
+  const review = pending => renderToStaticMarkup(createElement(PredictionReview, {
+    attempt, outcome: 'Да', balance: 50, busy: false, pending,
+  }))
+  assert.match(review(false), /disabled="">Подтвердить прогноз/)
+  assert.match(review(false), /Недостаточно баллов/)
+  assert.doesNotMatch(review(true), /disabled|Баланс после ставки|Недостаточно баллов/)
+  assert.match(review(true), /Повторить отправку/)
 })

@@ -1,3 +1,4 @@
+import { StakeSummary } from '../components/StakeSummary'
 import { CancelStake } from '../components/CancelStake'
 import { attemptSlot, readAttempt, PredictionRejected, type PredictionAttempt } from '../api/predictionAttempt'
 import { PredictionReview } from '../components/PredictionReview'
@@ -144,25 +145,20 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
   const predictions = event.myPredictions ?? (event.myPrediction ? [event.myPrediction] : [])
   const needsLogin = !isDemo && !sessionHeaders()
 
+  const stake = stakeInput.trim() ? Number(stakeInput) : NaN
+  const expectedCoefficient = event.outcomes.find(item => item.id === outcomeId)?.coefficient
+  const stakeError = !Number.isSafeInteger(stake) || stake < 0
+    ? 'Введи целое число баллов от 0'
+    : wallet && stake > wallet.balance ? 'Недостаточно баллов для этой ставки' : ''
+
   async function handlePrediction(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault()
     if (submitting.current || !isOpen || needsLogin || !wallet) return
-    const stake = Number(stakeInput)
     if (!acceptsPredictions(currentEvent)) {
       setDeadlinePassed(true)
       return
     }
-    if (!outcomeId || !stakeInput.trim() || !Number.isSafeInteger(stake) || stake < 0) {
-      setSubmissionError('Выбери исход и введи целое неотрицательное число баллов')
-      return
-    }
-    if (stake > wallet.balance) {
-      setSubmissionError('Недостаточно баллов для этой ставки')
-      return
-    }
-
-    if (!slot || review) return
-    const expectedCoefficient = currentEvent.outcomes.find(item => item.id === outcomeId)?.coefficient
+    if (!outcomeId || stakeError || !slot || review) return
     const explanation = thesis.trim()
     setSubmissionError('')
     setReview({
@@ -308,7 +304,7 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
           </div>
 
           {review && (pending || isOpen) ? (
-            <PredictionReview attempt={review} pending={pending} busy={isSubmitting}
+            <PredictionReview balance={wallet?.balance} attempt={review} pending={pending} busy={isSubmitting}
               outcome={event.outcomes.find(item => item.id === review.body.outcomeId)?.title ?? review.body.outcomeId}
               onConfirm={confirmPrediction} onEdit={() => { setReview(null); setSubmissionError('') }} />
           ) : (
@@ -367,28 +363,50 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
                   <textarea id="prediction-thesis" value={thesis} maxLength={500}
                     onChange={change => setThesis(change.target.value)} />
                 </div>
-                <small>На следующем шаге можно проверить и изменить прогноз.</small>
-                <label htmlFor="prediction-stake">Ставка, игровые баллы</label>
+                <div className="stake-label">
+                  <label htmlFor="prediction-stake">{predictions.length ? 'Новая ставка' : 'Ставка'}, игровые баллы</label>
+                  <small>{needsLogin
+                    ? 'Войди в аккаунт, чтобы отправить прогноз'
+                    : wallet
+                      ? `${isDemo ? 'Демо-баланс' : 'Доступно'} · ${wallet.balance.toLocaleString('ru-RU')} б.`
+                      : walletLoading ? 'Загружаем баланс…' : walletError}</small>
+                </div>
                 <div className="prediction-controls">
                   <input
                     id="prediction-stake"
                     type="number"
+                    inputMode="numeric"
                     min={0}
                     max={wallet?.balance}
                     step={1}
                     required
                     value={stakeInput}
+                    aria-invalid={Boolean(stakeError)}
+                    aria-describedby="stake-feedback"
                     onChange={(change) => setStakeInput(change.target.value)}
                   />
-                  <button className="button button-primary" type="submit" disabled={!outcomeId}>
-                    {isSubmitting ? 'Отправляем…' : 'Зафиксировать прогноз'}
-                  </button>
                 </div>
-                <small>{needsLogin
-                  ? 'Войди в аккаунт, чтобы отправить прогноз'
-                  : wallet
-                    ? `${isDemo ? 'Демо-баланс' : 'Доступно'} · ${wallet.balance} б. Прогноз нельзя изменить.`
-                    : walletLoading ? 'Загружаем баланс…' : walletError}</small>
+                <div className="stake-presets" role="group" aria-label="Быстрый выбор суммы в баллах">
+                  {[50, 100, 250, 500].map(amount => (
+                    <button type="button" className="button button-secondary" key={amount}
+                      disabled={!wallet || amount > wallet.balance}
+                      aria-pressed={stake === amount && !stakeError}
+                      onClick={() => setStakeInput(String(amount))}>
+                      {amount}
+                    </button>
+                  ))}
+                </div>
+                <div id="stake-feedback" role="status" aria-atomic="true">
+                  {wallet && (stakeError
+                    ? <small className="prediction-error">{stakeError}</small>
+                    : <>
+                      {!outcomeId && <small>Выбери исход, чтобы увидеть возможную выплату</small>}
+                      <StakeSummary stake={stake} coefficient={expectedCoefficient} balance={wallet.balance} />
+                    </>)}
+                </div>
+                <button className="button button-primary" type="submit" disabled={!outcomeId || !!stakeError || !slot}>
+                  Проверить прогноз
+                </button>
               </fieldset>
             ) : (
               <div className="panel-note closed">
