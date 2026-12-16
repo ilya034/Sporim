@@ -12,6 +12,7 @@ using Sporim.Application;
 using Sporim.Application.Abstractions.Security;
 using Sporim.Infrastructure;
 using Sporim.Infrastructure.Options;
+using Sporim.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -122,7 +123,14 @@ app.UseAuthorization();
 
 app.MapOpenApi("/openapi/v1.json");
 app.MapAuthEndpoints();
+app.MapEventsEndpoints();
+app.MapAdminEndpoints();
 app.MapMockApiEndpoints();
+
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue("Seeding:Enabled", false))
+{
+    await DevDatabaseSeeder.MigrateAndSeedAsync(app.Services);
+}
 
 app.Run();
 

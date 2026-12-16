@@ -31,9 +31,9 @@
 - [x] Подключить реальные эндпоинты `/api/v1/auth/*` в `Sporim.Api`
 
 ### 2.2 Events (`Features/Events`)
-- [ ] `GetEventCatalogQuery` + Validator + Handler (`IEventReadRepository.GetCatalogAsync`)
-- [ ] `GetEventDetailsQuery` + Handler (`IEventReadRepository.GetDetailsByIdAsync`)
-- [ ] Подключить реальные эндпоинты `/api/v1/events/*` в `Sporim.Api`
+- [x] `GetEventCatalogQuery` + Validator + Handler (`IEventReadRepository.GetCatalogAsync`)
+- [x] `GetEventDetailsQuery` + Handler (`IEventReadRepository.GetDetailsByIdAsync`)
+- [x] Подключить реальные эндпоинты `/api/v1/events/*` в `Sporim.Api`
 
 ### 2.3 Predictions (`Features/Predictions`)
 - [ ] `CreatePredictionCommand` + Validator + Handler (идемпотентность `Idempotency-Key`, `PredictionPlacementService`, `IShortCodeGenerator`, транзакция)
@@ -55,18 +55,18 @@
 - [ ] Подключить реальные эндпоинты `/api/v1/me`, `/api/v1/wallet`, `/api/v1/users/{username}`, `/api/v1/leaderboard`
 
 ### 2.6 Admin & Moderation (`Features/Moderation`)
-- [ ] `GetAdminEventsQuery` + Handler (`IEventReadRepository.ListForModerationAsync`)
-- [ ] `CreateDraftEventCommand` + Validator + Handler (+ `AuditLog`)
-- [ ] `UpdateDraftEventCommand` + Validator + Handler (`EventModerationService`, + `AuditLog`)
-- [ ] `DeleteDraftEventCommand` + Handler
-- [ ] `ResolveEventCommand` + Validator + Handler (`EventResolutionService`, `EventSettlementService`, обновление `Wallet`, `UserStats`, `IRankPolicy`, `AuditLog`)
-- [ ] Подключить реальные эндпоинты `/api/v1/admin/events/*`
+- [x] `GetAdminEventsQuery` + Handler (`IEventReadRepository.ListForModerationAsync`)
+- [x] `CreateDraftEventCommand` + Validator + Handler (+ `AuditLog`)
+- [x] `UpdateDraftEventCommand` + Validator + Handler (`EventModerationService`, + `AuditLog`)
+- [x] `DeleteDraftEventCommand` + Handler
+- [x] `ResolveEventCommand` + Validator + Handler (`EventResolutionService`, `EventSettlementService`, обновление `Wallet`, `AuditLog`)
+- [x] Подключить реальные эндпоинты `/api/v1/admin/events/*`
 
 ## Этап 3. Фоновые процессы, Outbox и сидирование
 
 - [ ] Outbox Worker (`BackgroundService`) для `IOutboxMessageRepository` и диспетчеризации `IDomainEventHandler<>`
 - [ ] BackgroundService автозакрытия приёма прогнозов (`Open` → `AwaitingResult` по `AcceptUntil`)
-- [ ] Dev Database Seeder (применение миграций и демо-данные по флагу конфигурации)
+- [x] Dev Database Seeder (применение миграций и демо-данные по флагу конфигурации)
 
 ## Этап 4. Финализация Sporim.Api
 

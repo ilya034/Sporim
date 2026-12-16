@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sporim-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sporim}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sporim}
+      POSTGRES_DB: ${POSTGRES_DB:-sporim}
+    ports:
+      - "5432:5432"
+    volumes:
+      - sporim_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sporim} -d ${POSTGRES_DB:-sporim}"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: sporim-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:5000
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-sporim};Username=${POSTGRES_USER:-sporim};Password=${POSTGRES_PASSWORD:-sporim}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-sporim-development-jwt-signing-key-2026-change-in-prod}
+      EmailOtp__DevFixedCode: ${EMAIL_OTP_DEV_FIXED_CODE:-482910}
+      Seeding__Enabled: "true"
+    ports:
+      - "5000:5000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_USE_MOCK_API: "false"
+        VITE_API_BASE_URL: "http://localhost:5000"
+    container_name: sporim-frontend
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  sporim_pg_data:

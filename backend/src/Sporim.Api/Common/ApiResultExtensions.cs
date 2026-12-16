@@ -18,6 +18,13 @@ public static class ApiResultExtensions
         return result.Error!.ToHttpResult();
     }
 
+    public static IResult ToNoContentHttpResult(this Result result)
+    {
+        return result.IsSuccess
+            ? Results.NoContent()
+            : result.Error!.ToHttpResult();
+    }
+
     public static IResult ToHttpResult(this DomainError error)
     {
         var (statusCode, code) = MapError(error.Code);

@@ -11,64 +11,15 @@ public static class MockApiEndpoints
     {
         var api = app.MapGroup("/api/v1");
 
-        MapEventsEndpoints(api);
         MapPredictionsEndpoints(api);
         MapProofsEndpoints(api);
         MapProfileAndWalletEndpoints(api);
-        MapAdminEndpoints(api);
         MapDevMockControlEndpoints(api);
 
         app.MapGet("/health", () => Results.Ok(new { status = "healthy", timestamp = DateTimeOffset.UtcNow }))
             .WithTags("Health");
 
         return app;
-    }
-
-    private static void MapEventsEndpoints(RouteGroupBuilder api)
-    {
-        var events = api.MapGroup("/events").WithTags("Events");
-
-        events.MapGet("", (
-            HttpContext httpContext,
-            [FromQuery] string? search,
-            [FromQuery] string? category,
-            [FromQuery] bool? onlyActive,
-            [FromQuery] string? status,
-            [FromQuery] int? page,
-            [FromQuery] int? pageSize,
-            MockStore store,
-            MockTokenService tokenService) =>
-        {
-            var currentUserId = ResolveOptionalUserId(httpContext, tokenService, store);
-            var result = store.GetEventCatalog(
-                search: search,
-                categoryRaw: category,
-                onlyActive: onlyActive ?? false,
-                statusRaw: status,
-                page: page ?? 1,
-                pageSize: pageSize ?? 20,
-                currentUserId: currentUserId);
-
-            return ToStoreResult(result);
-        })
-        .WithSummary("Загрузить ленту событий с учётом поиска, категории и фильтра активности");
-
-        events.MapGet("/{eventId}", (
-            string eventId,
-            HttpContext httpContext,
-            MockStore store,
-            MockTokenService tokenService) =>
-        {
-            if (!Guid.TryParse(eventId, out var parsedEventId))
-            {
-                return ToErrorResult(404, ErrorCode.EventNotFound, "Событие не найдено.");
-            }
-
-            var currentUserId = ResolveOptionalUserId(httpContext, tokenService, store);
-            var result = store.GetEventDetails(parsedEventId, currentUserId);
-            return ToStoreResult(result);
-        })
-        .WithSummary("Загрузить полную карточку события с исходами, дедлайном, статусом и фактом");
     }
 
     private static void MapPredictionsEndpoints(RouteGroupBuilder api)
@@ -223,133 +174,6 @@ public static class MockApiEndpoints
         })
         .WithTags("Profile & Wallet")
         .WithSummary("Рейтинг игроков (общий и дружеский лидерборд по винрейту и очкам)");
-    }
-
-    private static void MapAdminEndpoints(RouteGroupBuilder api)
-    {
-        var admin = api.MapGroup("/admin/events").WithTags("Admin & Moderation");
-
-        admin.MapGet("", (
-            HttpContext httpContext,
-            [FromQuery] string? status,
-            MockStore store,
-            MockTokenService tokenService) =>
-        {
-            var currentUserId = ResolveOptionalUserId(httpContext, tokenService, store);
-            if (!currentUserId.HasValue)
-            {
-                return ToErrorResult(401, ErrorCode.Unauthorized, "Требуется авторизация.");
-            }
-
-            var result = store.GetAdminEvents(currentUserId.Value, status);
-            return ToStoreResult(result);
-        })
-        .WithSummary("[CRUD: Read] Получить список черновиков и событий на модерации");
-
-        admin.MapPost("", (
-            HttpContext httpContext,
-            [FromBody] DraftEventRequest? request,
-            MockStore store,
-            MockTokenService tokenService) =>
-        {
-            var currentUserId = ResolveOptionalUserId(httpContext, tokenService, store);
-            if (!currentUserId.HasValue)
-            {
-                return ToErrorResult(401, ErrorCode.Unauthorized, "Требуется авторизация.");
-            }
-
-            if (request is null)
-            {
-                return ToErrorResult(400, ErrorCode.ValidationError, "Тело запроса черновика обязательно.");
-            }
-
-            var result = store.CreateDraftEvent(currentUserId.Value, request);
-            return ToStoreResult(result);
-        })
-        .WithSummary("[CRUD: Create] Создать новый черновик события в разделе модератора");
-
-        admin.MapPatch("/{eventId}", (
-            string eventId,
-            HttpContext httpContext,
-            [FromBody] PatchDraftEventRequest? request,
-            MockStore store,
-            MockTokenService tokenService) =>
-        {
-            var currentUserId = ResolveOptionalUserId(httpContext, tokenService, store);
-            if (!currentUserId.HasValue)
-            {
-                return ToErrorResult(401, ErrorCode.Unauthorized, "Требуется авторизация.");
-            }
-
-            if (!Guid.TryParse(eventId, out var parsedEventId))
-            {
-                return ToErrorResult(404, ErrorCode.EventNotFound, "Событие не найдено.");
-            }
-
-            if (request is null)
-            {
-                return ToErrorResult(400, ErrorCode.ValidationError, "Тело запроса обязательно.");
-            }
-
-            var result = store.PatchDraftEvent(currentUserId.Value, parsedEventId, request);
-            return ToStoreResult(result);
-        })
-        .WithSummary("[CRUD: Update] Изменить черновик события или опубликовать его");
-
-        admin.MapDelete("/{eventId}", (
-            string eventId,
-            HttpContext httpContext,
-            MockStore store,
-            MockTokenService tokenService) =>
-        {
-            var currentUserId = ResolveOptionalUserId(httpContext, tokenService, store);
-            if (!currentUserId.HasValue)
-            {
-                return ToErrorResult(401, ErrorCode.Unauthorized, "Требуется авторизация.");
-            }
-
-            if (!Guid.TryParse(eventId, out var parsedEventId))
-            {
-                return ToErrorResult(404, ErrorCode.EventNotFound, "Событие не найдено.");
-            }
-
-            var result = store.DeleteDraftEvent(currentUserId.Value, parsedEventId);
-            if (result.IsSuccess && result.StatusCode == 204)
-            {
-                return Results.NoContent();
-            }
-
-            return ToStoreResult(result);
-        })
-        .WithSummary("[CRUD: Delete] Удалить черновик события");
-
-        admin.MapPost("/{eventId}/resolve", (
-            string eventId,
-            HttpContext httpContext,
-            [FromBody] ResolveEventRequest? request,
-            MockStore store,
-            MockTokenService tokenService) =>
-        {
-            var currentUserId = ResolveOptionalUserId(httpContext, tokenService, store);
-            if (!currentUserId.HasValue)
-            {
-                return ToErrorResult(401, ErrorCode.Unauthorized, "Требуется авторизация.");
-            }
-
-            if (!Guid.TryParse(eventId, out var parsedEventId))
-            {
-                return ToErrorResult(404, ErrorCode.EventNotFound, "Событие не найдено.");
-            }
-
-            if (request is null)
-            {
-                return ToErrorResult(400, ErrorCode.ValidationError, "Тело запроса резолюции обязательно.");
-            }
-
-            var result = store.ResolveEvent(currentUserId.Value, parsedEventId, request);
-            return ToStoreResult(result);
-        })
-        .WithSummary("Зафиксировать официальный исход события, описание факта и источник (Settlement)");
     }
 
     private static void MapDevMockControlEndpoints(RouteGroupBuilder api)
