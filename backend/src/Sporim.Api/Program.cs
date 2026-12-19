@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.IdentityModel.Tokens;
+using Scalar.AspNetCore;
 using Sporim.Api.Auth;
 using Sporim.Api.Contracts;
 using Sporim.Api.Endpoints;
@@ -118,10 +119,18 @@ app.Use(async (context, next) =>
     }
 });
 
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapOpenApi("/openapi/v1.json");
+app.MapScalarApiReference("/docs", options =>
+{
+    options.WithTitle("СПОРИМ API");
+    options.WithOpenApiRoutePattern("/openapi/{documentName}.json");
+});
 app.MapAuthEndpoints();
 app.MapEventsEndpoints();
 app.MapAdminEndpoints();

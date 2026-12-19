@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>СПОРИМ — Панель модератора</title>
+  <style>
+    :root {
+      --bg: #0f1219;
+      --panel: #171c26;
+      --panel-2: #1e2533;
+      --border: #2a3345;
+      --text: #eef2f8;
+      --muted: #98a4bc;
+      --accent: #6c8cff;
+      --accent-hover: #839eff;
+      --ok: #2ecc71;
+      --warn: #f5b041;
+      --danger: #ef5350;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    header h1 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+    header .links { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+    header a { color: var(--accent); text-decoration: none; }
+    header a:hover { text-decoration: underline; }
+    main { max-width: 1200px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .card h2 { margin: 0 0 14px; font-size: 16px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+    input, select, textarea {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font: inherit;
+      font-size: 14px;
+    }
+    textarea { min-height: 76px; resize: vertical; }
+    input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+    button {
+      background: var(--accent);
+      color: #0b0e14;
+      font-weight: 600;
+      border: 0;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    button.secondary:hover { background: #263042; }
+    button.ok { background: var(--ok); color: #08150d; }
+    button.warn { background: var(--warn); color: #1a1204; }
+    button.danger { background: var(--danger); color: #fff; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .status-draft { color: var(--muted); }
+    .status-open { color: var(--ok); border-color: rgba(46,204,113,0.4); }
+    .status-awaiting_result { color: var(--warn); border-color: rgba(245,176,65,0.4); }
+    .status-resolved { color: var(--accent); border-color: rgba(108,140,255,0.4); }
+    .status-canceled, .status-rejected { color: var(--danger); border-color: rgba(239,83,80,0.4); }
+    .toast {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      display: none;
+      white-space: pre-wrap;
+    }
+    .toast.show { display: block; }
+    .toast.error { background: rgba(239,83,80,0.16); border: 1px solid var(--danger); color: #ffcdd2; }
+    .toast.success { background: rgba(46,204,113,0.14); border: 1px solid var(--ok); color: #c8f7dc; }
+    .events-list { display: grid; gap: 12px; margin-top: 14px; }
+    .event-item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: grid;
+      gap: 10px;
+    }
+    .event-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+    .event-title { font-weight: 700; font-size: 15px; }
+    .event-meta { font-size: 12px; color: var(--muted); display: flex; gap: 12px; flex-wrap: wrap; }
+    .outcomes-list { display: flex; gap: 8px; flex-wrap: wrap; }
+    .outcome-pill { font-size: 12px; padding: 4px 9px; border-radius: 6px; background: var(--panel); border: 1px solid var(--border); }
+    .outcome-row { display: grid; grid-template-columns: 110px 1fr 80px auto; gap: 8px; align-items: center; }
+    .hidden { display: none !important; }
+    dialog {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      width: min(520px, 92vw);
+    }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+    .muted { color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>СПОРИМ <span class="badge">Admin / Moderation</span></h1>
+    <div class="links">
+      <a href="/docs" target="_blank" rel="noopener">OpenAPI Docs (Scalar)</a>
+      <a href="/openapi/v1.json" target="_blank" rel="noopener">openapi.json</a>
+      <span id="userBadge" class="badge">Не авторизован</span>
+      <button id="logoutBtn" class="secondary hidden" type="button">Выйти</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="toast" class="toast"></div>
+
+    <!-- Auth Section -->
+    <section id="authCard" class="card">
+      <h2>Вход модератора / администратора</h2>
+      <div class="row" style="margin-bottom: 14px;">
+        <button id="quickModBtn" type="button">Войти как moderator_max (Dev)</button>
+        <button id="quickAdminBtn" class="secondary" type="button">Войти как admin_root (Dev)</button>
+      </div>
+      <details>
+        <summary class="muted" style="cursor:pointer;">Вход по Email + OTP или готовому JWT</summary>
+        <div class="grid-2" style="margin-top: 12px;">
+          <div style="display:grid; gap:8px;">
+            <label>Email
+              <input id="loginEmail" type="email" value="moderator@sporim.ru" />
+            </label>
+            <div class="row">
+              <button id="reqCodeBtn" class="secondary" type="button">Запросить код</button>
+              <input id="loginCode" type="text" value="482910" placeholder="Код" style="width:120px;" />
+              <button id="verifyCodeBtn" type="button">Войти по коду</button>
+            </div>
+          </div>
+          <div style="display:grid; gap:8px;">
+            <label>Вставить Bearer JWT вручную
+              <input id="manualJwt" type="text" placeholder="eyJhbGciOi..." />
+            </label>
+            <div class="row">
+              <button id="applyJwtBtn" class="secondary" type="button">Применить JWT</button>
+            </div>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- Create / Edit Draft Form -->
+    <section id="editorCard" class="card hidden">
+      <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
+        <h2 id="editorHeading" style="margin:0;">Создать черновик события</h2>
+        <button id="cancelEditBtn" class="secondary hidden" type="button">Отменить редактирование</button>
+      </div>
+      <form id="eventForm" style="display:grid; gap:12px;">
+        <input type="hidden" id="editEventId" />
+        <div class="grid-2">
+          <label>Заголовок *
+            <input id="fTitle" required placeholder="Например: Выиграет ли Team Spirit следующий турнир?" />
+          </label>
+          <label>Категория *
+            <select id="fCategory">
+              <option value="esports">esports — Киберспорт</option>
+              <option value="pop_culture">pop_culture — Поп-культура</option>
+              <option value="streamers">streamers — Стримеры</option>
+              <option value="macro">macro — Макро / Экономика</option>
+              <option value="student_ugc">student_ugc — Студенческое UGC</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label>Slug (опционально, kebab-case)
+            <input id="fSlug" placeholder="Сгенерируется автоматически из заголовка" />
+          </label>
+          <div class="grid-2">
+            <label>Приём ставок до (acceptUntil) *
+              <input id="fAcceptUntil" type="datetime-local" required />
+            </label>
+            <label>Дата события (eventDate) *
+              <input id="fEventDate" type="datetime-local" required />
+            </label>
+          </div>
+        </div>
+
+        <label>Описание *
+          <textarea id="fDescription" required placeholder="Краткий контекст события"></textarea>
+        </label>
+
+        <label>Правила резолюции *
+          <textarea id="fRules" required placeholder="По какому официальному источнику фиксируется исход"></textarea>
+        </label>
+
+        <div>
+          <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+            <span class="muted">Исходы события (минимум 2)</span>
+            <button id="addOutcomeBtn" class="secondary" type="button">+ Добавить исход</button>
+          </div>
+          <div id="outcomesContainer" style="display:grid; gap:8px;"></div>
+        </div>
+
+        <div class="row">
+          <button id="submitEventBtn" type="submit">Создать черновик</button>
+          <button id="createAndPublishBtn" class="ok" type="button">Создать и сразу опубликовать</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Events List -->
+    <section id="eventsCard" class="card hidden">
+      <div class="row" style="justify-content: space-between;">
+        <h2 style="margin:0;">События</h2>
+        <div class="row">
+          <select id="statusFilter">
+            <option value="">Все статусы</option>
+            <option value="draft">draft — Черновики</option>
+            <option value="on_moderation">on_moderation — На модерации</option>
+            <option value="open">open — Открыты</option>
+            <option value="awaiting_result">awaiting_result — Ждут результата</option>
+            <option value="resolved">resolved — Завершены</option>
+            <option value="canceled">canceled — Отменены</option>
+            <option value="rejected">rejected — Отклонены</option>
+          </select>
+          <button id="refreshBtn" class="secondary" type="button">Обновить</button>
+        </div>
+      </div>
+      <div id="eventsList" class="events-list"></div>
+    </section>
+  </main>
+
+  <!-- Resolve Modal -->
+  <dialog id="resolveDialog">
+    <form id="resolveForm" style="display:grid; gap:12px;">
+      <h2 style="margin:0;">Зафиксировать исход события</h2>
+      <div id="resolveEventTitle" class="muted"></div>
+      <input type="hidden" id="resolveEventId" />
+      <label>Победивший исход *
+        <select id="resolveOutcomeId" required></select>
+      </label>
+      <label>Описание официального факта *
+        <textarea id="resolveFact" required placeholder="Например: Команда А победила со счётом 3:1"></textarea>
+      </label>
+      <label>Ссылка на источник (опционально, https://...)
+        <input id="resolveSourceUrl" type="url" placeholder="https://..." />
+      </label>
+      <div class="row" style="justify-content: flex-end;">
+        <button id="closeResolveBtn" class="secondary" type="button">Отмена</button>
+        <button class="ok" type="submit">Подтвердить резолюцию</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const TOKEN_KEY = 'sporim.admin.accessToken';
+    const USER_KEY = 'sporim.admin.user';
+    let cachedEvents = [];
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(message, type = 'success') {
+      const el = $('toast');
+      el.textContent = message;
+      el.className = `toast show ${type}`;
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove('show'), 6000);
+    }
+
+    function getToken() {
+      return sessionStorage.getItem(TOKEN_KEY) || '';
+    }
+
+    function setSession(token, user) {
+      if (token) {
+        sessionStorage.setItem(TOKEN_KEY, token);
+      } else {
+        sessionStorage.removeItem(TOKEN_KEY);
+      }
+      if (user) {
+        sessionStorage.setItem(USER_KEY, JSON.stringify(user));
+      } else {
+        sessionStorage.removeItem(USER_KEY);
+      }
+      syncAuthUi();
+    }
+
+    function syncAuthUi() {
+      const token = getToken();
+      const userRaw = sessionStorage.getItem(USER_KEY);
+      const user = userRaw ? JSON.parse(userRaw) : null;
+      const loggedIn = Boolean(token);
+
+      $('userBadge').textContent = loggedIn
+        ? (user ? `${user.displayName} (@${user.username}, ${user.role})` : 'JWT активен')
+        : 'Не авторизован';
+
+      $('logoutBtn').classList.toggle('hidden', !loggedIn);
+      $('editorCard').classList.toggle('hidden', !loggedIn);
+      $('eventsCard').classList.toggle('hidden', !loggedIn);
+
+      if (loggedIn) {
+        loadEvents();
+      } else {
+        $('eventsList').innerHTML = '';
+      }
+    }
+
+    async function apiFetch(path, options = {}) {
+      const headers = { 'Accept': 'application/json', ...(options.headers || {}) };
+      if (options.body !== undefined) {
+        headers['Content-Type'] = 'application/json';
+      }
+      const token = getToken();
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const res = await fetch(path, { ...options, headers });
+      if (res.status === 204) return null;
+
+      let data = null;
+      try { data = await res.json(); } catch {}
+
+      if (!res.ok) {
+        const details = data?.fieldErrors
+          ? '\n' + Object.entries(data.fieldErrors).map(([k, v]) => `• ${k}: ${v.join(', ')}`).join('\n')
+          : '';
+        throw new Error(`${res.status} ${data?.code || 'ERROR'}: ${data?.message || res.statusText}${details}`);
+      }
+      return data;
+    }
+
+    function toLocalInputValue(date) {
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    }
+
+    function resetDates() {
+      const now = new Date();
+      const accept = new Date(now.getTime() + 3 * 24 * 3600 * 1000);
+      const evt = new Date(now.getTime() + 4 * 24 * 3600 * 1000);
+      $('fAcceptUntil').value = toLocalInputValue(accept);
+      $('fEventDate').value = toLocalInputValue(evt);
+    }
+
+    function renderOutcomeInputs(items) {
+      const container = $('outcomesContainer');
+      container.innerHTML = '';
+      items.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.className = 'outcome-row';
+        row.innerHTML = `
+          <input data-field="code" placeholder="CODE" value="${escapeHtml(item.code)}" required />
+          <input data-field="title" placeholder="Название исхода" value="${escapeHtml(item.title)}" required />
+          <input data-field="sortOrder" type="number" min="1" value="${item.sortOrder || idx + 1}" required />
+          <button type="button" class="secondary" title="Удалить">✕</button>
+        `;
+        row.querySelector('button').addEventListener('click', () => {
+          if (container.children.length <= 2) {
+            showToast('Должно остаться минимум 2 исхода.', 'error');
+            return;
+          }
+          row.remove();
+        });
+        container.appendChild(row);
+      });
+    }
+
+    function readOutcomeInputs() {
+      return Array.from($('outcomesContainer').children).map((row, idx) => ({
+        code: row.querySelector('[data-field="code"]').value.trim(),
+        title: row.querySelector('[data-field="title"]').value.trim(),
+        sortOrder: Number(row.querySelector('[data-field="sortOrder"]').value) || (idx + 1)
+      }));
+    }
+
+    function resetForm() {
+      $('editEventId').value = '';
+      $('editorHeading').textContent = 'Создать черновик события';
+      $('submitEventBtn').textContent = 'Создать черновик';
+      $('createAndPublishBtn').classList.remove('hidden');
+      $('cancelEditBtn').classList.add('hidden');
+      $('fSlug').disabled = false;
+      $('eventForm').reset();
+      resetDates();
+      renderOutcomeInputs([
+        { code: 'YES', title: 'Да', sortOrder: 1 },
+        { code: 'NO', title: 'Нет', sortOrder: 2 }
+      ]);
+    }
+
+    function startEdit(evt) {
+      $('editEventId').value = evt.id;
+      $('editorHeading').textContent = `Редактирование черновика: ${evt.title}`;
+      $('submitEventBtn').textContent = 'Сохранить изменения';
+      $('createAndPublishBtn').classList.add('hidden');
+      $('cancelEditBtn').classList.remove('hidden');
+      $('fTitle').value = evt.title;
+      $('fCategory').value = evt.category;
+      $('fSlug').value = evt.slug;
+      $('fSlug').disabled = true;
+      $('fDescription').value = evt.description;
+      $('fRules').value = evt.resolutionRules;
+      $('fAcceptUntil').value = toLocalInputValue(new Date(evt.acceptUntil));
+      $('fEventDate').value = toLocalInputValue(new Date(evt.eventDate));
+      renderOutcomeInputs(evt.outcomes.map(o => ({ code: o.code, title: o.title, sortOrder: o.sortOrder })));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function loadEvents() {
+      try {
+        const status = $('statusFilter').value;
+        const query = status ? `?status=${encodeURIComponent(status)}` : '';
+        cachedEvents = await apiFetch(`/api/v1/admin/events${query}`);
+        renderEvents(cachedEvents);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function renderEvents(items) {
+      const list = $('eventsList');
+      if (!items.length) {
+        list.innerHTML = '<div class="muted">Событий по выбранному фильтру пока нет.</div>';
+        return;
+      }
+
+      list.innerHTML = '';
+      for (const evt of items) {
+        const card = document.createElement('div');
+        card.className = 'event-item';
+
+        const canEdit = evt.status === 'draft' || evt.status === 'on_moderation';
+        const canPublish = evt.status === 'draft' || evt.status === 'on_moderation';
+        const canDelete = evt.status === 'draft';
+        const canResolve = evt.status === 'open' || evt.status === 'awaiting_result';
+        const canCancel = evt.status === 'open' || evt.status === 'awaiting_result';
+
+        card.innerHTML = `
+          <div class="event-header">
+            <div>
+              <div class="event-title">${escapeHtml(evt.title)}</div>
+              <div class="event-meta">
+                <span>id: ${escapeHtml(evt.id)}</span>
+                <span>slug: ${escapeHtml(evt.slug)}</span>
+                <span>категория: ${escapeHtml(evt.category)}</span>
+                <span>ставок/участников: ${evt.participantsCount}</span>
+              </div>
+            </div>
+            <span class="badge status-${escapeHtml(evt.status)}">${escapeHtml(evt.status)}</span>
+          </div>
+          <div class="muted">${escapeHtml(evt.description)}</div>
+          <div class="event-meta">
+            <span>Приём до: ${new Date(evt.acceptUntil).toLocaleString('ru-RU')}</span>
+            <span>Дата события: ${new Date(evt.eventDate).toLocaleString('ru-RU')}</span>
+          </div>
+          <div class="outcomes-list">
+            ${evt.outcomes.map(o => `<span class="outcome-pill"><strong>${escapeHtml(o.code)}</strong>: ${escapeHtml(o.title)} (x${o.coefficient})</span>`).join('')}
+          </div>
+          ${evt.resolution ? `<div class="muted"><strong>Резолюция:</strong> ${escapeHtml(evt.resolution.factSummary)}</div>` : ''}
+          <div class="row actions"></div>
+        `;
+
+        const actions = card.querySelector('.actions');
+        if (canEdit) {
+          const btn = document.createElement('button');
+          btn.type = 'button'; btn.className = 'secondary'; btn.textContent = 'Редактировать';
+          btn.onclick = () => startEdit(evt);
+          actions.appendChild(btn);
+        }
+        if (canPublish) {
+          const btn = document.createElement('button');
+          btn.type = 'button'; btn.className = 'ok'; btn.textContent = 'Опубликовать';
+          btn.onclick = () => publishEvent(evt.id);
+          actions.appendChild(btn);
+        }
+        if (canResolve) {
+          const btn = document.createElement('button');
+          btn.type = 'button'; btn.textContent = 'Зафиксировать исход';
+          btn.onclick = () => openResolveModal(evt);
+          actions.appendChild(btn);
+        }
+        if (canCancel) {
+          const btn = document.createElement('button');
+          btn.type = 'button'; btn.className = 'warn'; btn.textContent = 'Отменить событие';
+          btn.onclick = () => cancelEvent(evt.id);
+          actions.appendChild(btn);
+        }
+        if (canDelete) {
+          const btn = document.createElement('button');
+          btn.type = 'button'; btn.className = 'danger'; btn.textContent = 'Удалить';
+          btn.onclick = () => deleteEvent(evt.id);
+          actions.appendChild(btn);
+        }
+
+        list.appendChild(card);
+      }
+    }
+
+    async function saveEvent(publishAfterCreate = false) {
+      const editId = $('editEventId').value;
+      const acceptUntilIso = new Date($('fAcceptUntil').value).toISOString();
+      const eventDateIso = new Date($('fEventDate').value).toISOString();
+      const outcomes = readOutcomeInputs();
+
+      try {
+        if (editId) {
+          await apiFetch(`/api/v1/admin/events/${editId}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              title: $('fTitle').value.trim(),
+              category: $('fCategory').value,
+              description: $('fDescription').value.trim(),
+              resolutionRules: $('fRules').value.trim(),
+              acceptUntil: acceptUntilIso,
+              eventDate: eventDateIso,
+              outcomes
+            })
+          });
+          showToast('Черновик обновлён.');
+        } else {
+          const created = await apiFetch('/api/v1/admin/events', {
+            method: 'POST',
+            body: JSON.stringify({
+              title: $('fTitle').value.trim(),
+              slug: $('fSlug').value.trim() || null,
+              category: $('fCategory').value,
+              description: $('fDescription').value.trim(),
+              resolutionRules: $('fRules').value.trim(),
+              acceptUntil: acceptUntilIso,
+              eventDate: eventDateIso,
+              outcomes
+            })
+          });
+          if (publishAfterCreate) {
+            await apiFetch(`/api/v1/admin/events/${created.id}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ status: 'open' })
+            });
+            showToast(`Событие «${created.title}» создано и опубликовано!`);
+          } else {
+            showToast(`Черновик «${created.title}» создан.`);
+          }
+        }
+        resetForm();
+        await loadEvents();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function publishEvent(id) {
+      try {
+        await apiFetch(`/api/v1/admin/events/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'open' })
+        });
+        showToast('Событие опубликовано и доступно в ленте.');
+        await loadEvents();
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function cancelEvent(id) {
+      if (!confirm('Отменить событие? Активные ставки будут возвращены игрокам.')) return;
+      try {
+        await apiFetch(`/api/v1/admin/events/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'canceled' })
+        });
+        showToast('Событие отменено.');
+        await loadEvents();
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function deleteEvent(id) {
+      if (!confirm('Удалить этот черновик навсегда?')) return;
+      try {
+        await apiFetch(`/api/v1/admin/events/${id}`, { method: 'DELETE' });
+        showToast('Черновик удалён.');
+        await loadEvents();
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    function openResolveModal(evt) {
+      $('resolveEventId').value = evt.id;
+      $('resolveEventTitle').textContent = evt.title;
+      $('resolveFact').value = '';
+      $('resolveSourceUrl').value = '';
+      const sel = $('resolveOutcomeId');
+      sel.innerHTML = evt.outcomes
+        .map(o => `<option value="${escapeHtml(o.id)}">${escapeHtml(o.code)} — ${escapeHtml(o.title)}</option>`)
+        .join('');
+      $('resolveDialog').showModal();
+    }
+
+    // Event listeners
+    $('quickModBtn').onclick = async () => {
+      try {
+        const res = await apiFetch('/api/v1/auth/oauth/telegram', {
+          method: 'POST',
+          body: JSON.stringify({ externalAuthToken: 'tg:moderator_max' })
+        });
+        setSession(res.accessToken, res.user);
+        showToast(`Вход выполнен: ${res.user.displayName}`);
+      } catch (err) { showToast(err.message, 'error'); }
+    };
+
+    $('quickAdminBtn').onclick = async () => {
+      try {
+        const res = await apiFetch('/api/v1/auth/oauth/telegram', {
+          method: 'POST',
+          body: JSON.stringify({ externalAuthToken: 'tg:admin_root' })
+        });
+        setSession(res.accessToken, res.user);
+        showToast(`Вход выполнен: ${res.user.displayName}`);
+      } catch (err) { showToast(err.message, 'error'); }
+    };
+
+    $('reqCodeBtn').onclick = async () => {
+      try {
+        const res = await apiFetch('/api/v1/auth/email/request-code', {
+          method: 'POST',
+          body: JSON.stringify({ email: $('loginEmail').value.trim() })
+        });
+        showToast(`Код запрошен (cooldown ${res.cooldownSeconds} сек). В dev используйте 482910.`);
+      } catch (err) { showToast(err.message, 'error'); }
+    };
+
+    $('verifyCodeBtn').onclick = async () => {
+      try {
+        const res = await apiFetch('/api/v1/auth/email/verify-code', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: $('loginEmail').value.trim(),
+            code: $('loginCode').value.trim()
+          })
+        });
+        setSession(res.accessToken, res.user);
+        showToast(`Вход выполнен: ${res.user.displayName}`);
+      } catch (err) { showToast(err.message, 'error'); }
+    };
+
+    $('applyJwtBtn').onclick = () => {
+      const jwt = $('manualJwt').value.trim();
+      if (!jwt) { showToast('Вставьте JWT.', 'error'); return; }
+      setSession(jwt, null);
+      showToast('JWT применён.');
+    };
+
+    $('logoutBtn').onclick = () => {
+      setSession('', null);
+      showToast('Вы вышли из панели.');
+    };
+
+    $('addOutcomeBtn').onclick = () => {
+      const current = readOutcomeInputs();
+      current.push({ code: `OPT_${current.length + 1}`, title: '', sortOrder: current.length + 1 });
+      renderOutcomeInputs(current);
+    };
+
+    $('eventForm').onsubmit = (e) => { e.preventDefault(); saveEvent(false); };
+    $('createAndPublishBtn').onclick = () => {
+      if ($('eventForm').reportValidity()) saveEvent(true);
+    };
+    $('cancelEditBtn').onclick = resetForm;
+    $('refreshBtn').onclick = loadEvents;
+    $('statusFilter').onchange = loadEvents;
+
+    $('closeResolveBtn').onclick = () => $('resolveDialog').close();
+    $('resolveForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await apiFetch(`/api/v1/admin/events/${$('resolveEventId').value}/resolve`, {
+          method: 'POST',
+          body: JSON.stringify({
+            winningOutcomeId: $('resolveOutcomeId').value,
+            factSummary: $('resolveFact').value.trim(),
+            sourceUrl: $('resolveSourceUrl').value.trim() || null
+          })
+        });
+        $('resolveDialog').close();
+        showToast('Исход события зафиксирован (Settlement выполнен).');
+        await loadEvents();
+      } catch (err) { showToast(err.message, 'error'); }
+    };
+
+    resetForm();
+    syncAuthUi();
+  </script>
+</body>
+</html>
