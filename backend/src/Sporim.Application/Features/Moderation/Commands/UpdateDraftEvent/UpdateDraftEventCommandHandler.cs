@@ -127,62 +127,62 @@ public sealed class UpdateDraftEventCommandHandler(
                 switch (command.Status.Value)
                 {
                     case EventStatus.Open:
-                    {
-                        var publishAudit = moderationService.PublishEvent(predictionEvent, actor, now);
-                        if (publishAudit.IsFailure)
                         {
-                            return Result.Failure(publishAudit.Error!);
-                        }
-
-                        auditLogs.Add(publishAudit.Value);
-                        break;
-                    }
-                    case EventStatus.Rejected:
-                    {
-                        var comment = string.IsNullOrWhiteSpace(command.ModeratorComment)
-                            ? "Отклонено модератором"
-                            : command.ModeratorComment;
-                        var rejectAudit = moderationService.RejectUgcProposal(predictionEvent, actor, comment, now);
-                        if (rejectAudit.IsFailure)
-                        {
-                            return Result.Failure(rejectAudit.Error!);
-                        }
-
-                        auditLogs.Add(rejectAudit.Value);
-                        break;
-                    }
-                    case EventStatus.Canceled:
-                    {
-                        var reason = string.IsNullOrWhiteSpace(command.ModeratorComment)
-                            ? "Событие отменено модератором"
-                            : command.ModeratorComment;
-                        var cancelAudit = moderationService.CancelEvent(predictionEvent, actor, reason, now);
-                        if (cancelAudit.IsFailure)
-                        {
-                            return Result.Failure(cancelAudit.Error!);
-                        }
-
-                        auditLogs.Add(cancelAudit.Value);
-
-                        var predictions = await predictionRepository.ListByEventAsync(predictionEvent.Id, ct);
-                        var walletsByUserId = new Dictionary<UserId, Wallet>();
-                        foreach (var userId in predictions.Where(p => !p.IsCanceled && !p.StakeAmount.IsZero).Select(p => p.UserId).Distinct())
-                        {
-                            var wallet = await walletRepository.GetByUserIdAsync(userId, ct);
-                            if (wallet is not null)
+                            var publishAudit = moderationService.PublishEvent(predictionEvent, actor, now);
+                            if (publishAudit.IsFailure)
                             {
-                                walletsByUserId[userId] = wallet;
+                                return Result.Failure(publishAudit.Error!);
                             }
-                        }
 
-                        var refundResult = refundService.RefundCanceledEvent(predictionEvent, predictions, walletsByUserId, now);
-                        if (refundResult.IsFailure)
+                            auditLogs.Add(publishAudit.Value);
+                            break;
+                        }
+                    case EventStatus.Rejected:
                         {
-                            return Result.Failure(refundResult.Error!);
-                        }
+                            var comment = string.IsNullOrWhiteSpace(command.ModeratorComment)
+                                ? "Отклонено модератором"
+                                : command.ModeratorComment;
+                            var rejectAudit = moderationService.RejectUgcProposal(predictionEvent, actor, comment, now);
+                            if (rejectAudit.IsFailure)
+                            {
+                                return Result.Failure(rejectAudit.Error!);
+                            }
 
-                        break;
-                    }
+                            auditLogs.Add(rejectAudit.Value);
+                            break;
+                        }
+                    case EventStatus.Canceled:
+                        {
+                            var reason = string.IsNullOrWhiteSpace(command.ModeratorComment)
+                                ? "Событие отменено модератором"
+                                : command.ModeratorComment;
+                            var cancelAudit = moderationService.CancelEvent(predictionEvent, actor, reason, now);
+                            if (cancelAudit.IsFailure)
+                            {
+                                return Result.Failure(cancelAudit.Error!);
+                            }
+
+                            auditLogs.Add(cancelAudit.Value);
+
+                            var predictions = await predictionRepository.ListByEventAsync(predictionEvent.Id, ct);
+                            var walletsByUserId = new Dictionary<UserId, Wallet>();
+                            foreach (var userId in predictions.Where(p => !p.IsCanceled && !p.StakeAmount.IsZero).Select(p => p.UserId).Distinct())
+                            {
+                                var wallet = await walletRepository.GetByUserIdAsync(userId, ct);
+                                if (wallet is not null)
+                                {
+                                    walletsByUserId[userId] = wallet;
+                                }
+                            }
+
+                            var refundResult = refundService.RefundCanceledEvent(predictionEvent, predictions, walletsByUserId, now);
+                            if (refundResult.IsFailure)
+                            {
+                                return Result.Failure(refundResult.Error!);
+                            }
+
+                            break;
+                        }
                     default:
                         return Result.Failure(DomainError.InvalidDraftState(
                             $"Переход в статус '{command.Status.Value}' через PATCH не поддерживается."));
