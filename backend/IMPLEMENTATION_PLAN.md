@@ -36,10 +36,10 @@
 - [x] Подключить реальные эндпоинты `/api/v1/events/*` в `Sporim.Api`
 
 ### 2.3 Predictions (`Features/Predictions`)
-- [ ] `CreatePredictionCommand` + Validator + Handler (идемпотентность `Idempotency-Key`, `PredictionPlacementService`, `IShortCodeGenerator`, транзакция)
-- [ ] `CancelPredictionCommand` + Validator + Handler (`PredictionCancellationService`, возврат средств, транзакция)
-- [ ] `GetMyPredictionsQuery` + Handler (`IPredictionReadRepository.ListByUserAsync`)
-- [ ] Подключить реальные эндпоинты `/api/v1/events/{eventId}/predictions`, `/api/v1/predictions/{predictionId}/cancel`, `/api/v1/predictions/my`
+- [x] `CreatePredictionCommand` + Validator + Handler (идемпотентность `Idempotency-Key`, `PredictionPlacementService`, `IShortCodeGenerator`, транзакция, обновление `UserStats`)
+- [x] `CancelPredictionCommand` + Handler (`PredictionCancellationService`, возврат средств, транзакция)
+- [x] `GetMyPredictionsQuery` + Validator + Handler (`IPredictionReadRepository.ListByUserAsync`)
+- [x] Подключить реальные эндпоинты `/api/v1/events/{eventId}/predictions`, `/api/v1/predictions/{predictionId}/cancel`, `/api/v1/predictions/my`
 
 ### 2.4 Proofs (`Features/Proofs`)
 - [ ] `GetPublicProofQuery` + Handler (`IProofReadRepository.GetByShortCodeAsync`)
@@ -47,9 +47,9 @@
 
 ### 2.5 Profile & Wallet (`Features/ProfileWallet`)
 - [ ] Расширить `UserProfileReadModel` / `UserProfileReadRepository` и контракты `/me` полями `email` и `notificationsEnabled` (по `ACCOUNT_PROFILE.md`)
-- [ ] `GetMyProfileQuery` + Handler
+- [x] `GetMyProfileQuery` + Handler
 - [ ] `UpdateMyProfileCommand` + Validator + Handler (`PATCH /api/v1/me` — валидация `displayName`, `email`, `notificationsEnabled`)
-- [ ] `GetMyWalletQuery` + Handler
+- [x] `GetMyWalletQuery` + Handler
 - [ ] `GetPublicUserProfileQuery` + Handler
 - [ ] `GetLeaderboardQuery` + Handler
 - [ ] Подключить реальные эндпоинты `/api/v1/me`, `/api/v1/wallet`, `/api/v1/users/{username}`, `/api/v1/leaderboard`

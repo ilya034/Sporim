@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Sporim.Domain.Analytics.ValueObjects;
+using Sporim.Domain.Predictions.ValueObjects;
 using Sporim.Domain.Primitives.Ids;
 using Sporim.Domain.Resolution;
 using Sporim.Domain.Resolution.Repositories;
@@ -19,6 +21,42 @@ internal sealed class PredictionSettlementRepository(SporimDbContext dbContext) 
             .ToListAsync(cancellationToken);
 
         return ids.Select(id => new PredictionId(id)).ToHashSet();
+    }
+
+    public async Task<IReadOnlyList<SettledPredictionSample>> ListSettledSamplesByUserAsync(
+        UserId userId,
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await dbContext.PredictionSettlements
+            .AsNoTracking()
+            .Where(s => s.UserId == userId.Value)
+            .Select(s => new
+            {
+                s.PredictionId,
+                s.IsWin,
+                s.SettledAtUtc,
+                EstimatedProbability = s.Prediction != null ? s.Prediction.EstimatedProbability : null
+            })
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(r =>
+        {
+            EstimatedProbability? probability = null;
+            if (r.EstimatedProbability.HasValue)
+            {
+                var probResult = EstimatedProbability.Create(r.EstimatedProbability.Value);
+                if (probResult.IsSuccess)
+                {
+                    probability = probResult.Value;
+                }
+            }
+
+            return new SettledPredictionSample(
+                new PredictionId(r.PredictionId),
+                r.IsWin,
+                probability,
+                r.SettledAtUtc);
+        }).ToList().AsReadOnly();
     }
 
     public async Task AddRangeAsync(
