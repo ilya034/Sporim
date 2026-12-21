@@ -90,6 +90,13 @@ internal sealed class PredictionRepository(SporimDbContext dbContext) : IPredict
         return entities.Select(entity => MapAndTrack(entity)!).ToList().AsReadOnly();
     }
 
+    public Task<int> CountByUserAsync(UserId userId, CancellationToken cancellationToken = default)
+    {
+        return dbContext.Predictions
+            .AsNoTracking()
+            .CountAsync(p => p.UserId == userId.Value, cancellationToken);
+    }
+
     public Task<bool> ExistsForEventAsync(EventId eventId, CancellationToken cancellationToken = default)
     {
         return dbContext.Predictions

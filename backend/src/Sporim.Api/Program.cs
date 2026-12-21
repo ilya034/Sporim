@@ -133,6 +133,8 @@ app.MapScalarApiReference("/docs", options =>
 });
 app.MapAuthEndpoints();
 app.MapEventsEndpoints();
+app.MapPredictionsEndpoints();
+app.MapProfileWalletEndpoints();
 app.MapAdminEndpoints();
 app.MapMockApiEndpoints();
 

@@ -11,7 +11,6 @@ public static class MockApiEndpoints
     {
         var api = app.MapGroup("/api/v1");
 
-        MapPredictionsEndpoints(api);
         MapProofsEndpoints(api);
         MapProfileAndWalletEndpoints(api);
         MapDevMockControlEndpoints(api);
@@ -20,83 +19,6 @@ public static class MockApiEndpoints
             .WithTags("Health");
 
         return app;
-    }
-
-    private static void MapPredictionsEndpoints(RouteGroupBuilder api)
-    {
-        api.MapPost("/events/{eventId}/predictions", (
-            string eventId,
-            HttpContext httpContext,
-            [FromBody] CreatePredictionRequest? request,
-            MockStore store,
-            MockTokenService tokenService) =>
-        {
-            var currentUserId = ResolveOptionalUserId(httpContext, tokenService, store);
-            if (!currentUserId.HasValue)
-            {
-                return ToErrorResult(
-                    401,
-                    ErrorCode.Unauthorized,
-                    "Войдите, чтобы сделать прогноз.");
-            }
-
-            if (!Guid.TryParse(eventId, out var parsedEventId))
-            {
-                return ToErrorResult(404, ErrorCode.EventNotFound, "Событие не найдено.");
-            }
-
-            if (request is null)
-            {
-                return ToErrorResult(400, ErrorCode.ValidationError, "Тело запроса прогноза обязательно.");
-            }
-
-            var idempotencyKeyHeader = httpContext.Request.Headers["Idempotency-Key"].FirstOrDefault();
-            var result = store.CreatePrediction(
-                eventId: parsedEventId,
-                userId: currentUserId.Value,
-                idempotencyKeyRaw: idempotencyKeyHeader,
-                request: request);
-
-            return ToStoreResult(result);
-        })
-        .WithTags("Predictions")
-        .WithSummary("Отправить подтверждённый прогноз на событие (Задача 1, сценарии А1–А6)");
-
-        api.MapPost("/predictions/{predictionId:guid}/cancel", (
-            Guid predictionId,
-            HttpContext httpContext,
-            MockStore store,
-            MockTokenService tokenService) =>
-        {
-            var userId = ResolveOptionalUserId(httpContext, tokenService, store);
-            return userId.HasValue
-                ? ToStoreResult(store.CancelPrediction(predictionId, userId.Value))
-                : ToErrorResult(401, ErrorCode.Unauthorized, "Войдите, чтобы отменить ставку.");
-        })
-        .WithTags("Predictions")
-        .WithSummary("Отменить свою ставку с частичным возвратом игровых баллов");
-
-        api.MapGet("/predictions/my", (
-            HttpContext httpContext,
-            [FromQuery] string? status,
-            [FromQuery] string? category,
-            MockStore store,
-            MockTokenService tokenService) =>
-        {
-            var currentUserId = ResolveOptionalUserId(httpContext, tokenService, store);
-            if (!currentUserId.HasValue)
-            {
-                return ToErrorResult(
-                    401,
-                    ErrorCode.Unauthorized,
-                    "Требуется авторизация для просмотра портфеля прогнозов.");
-            }
-
-            var result = store.GetMyPredictions(currentUserId.Value, status, category);
-            return ToStoreResult(result);
-        })
-        .WithTags("Predictions")
-        .WithSummary("Получить историю прогнозов текущего игрока (Портфель / Мои прогнозы)");
     }
 
     private static void MapProofsEndpoints(RouteGroupBuilder api)
@@ -114,46 +36,6 @@ public static class MockApiEndpoints
 
     private static void MapProfileAndWalletEndpoints(RouteGroupBuilder api)
     {
-        api.MapGet("/me", (
-            HttpContext httpContext,
-            MockStore store,
-            MockTokenService tokenService) =>
-        {
-            var currentUserId = ResolveOptionalUserId(httpContext, tokenService, store);
-            if (!currentUserId.HasValue)
-            {
-                return ToErrorResult(
-                    401,
-                    ErrorCode.Unauthorized,
-                    "Требуется авторизация.");
-            }
-
-            var result = store.GetUserProfileById(currentUserId.Value);
-            return ToStoreResult(result);
-        })
-        .WithTags("Profile & Wallet")
-        .WithSummary("Получить профиль текущего пользователя, баланс и сводную статистику");
-
-        api.MapGet("/wallet", (
-            HttpContext httpContext,
-            MockStore store,
-            MockTokenService tokenService) =>
-        {
-            var currentUserId = ResolveOptionalUserId(httpContext, tokenService, store);
-            if (!currentUserId.HasValue)
-            {
-                return ToErrorResult(
-                    401,
-                    ErrorCode.Unauthorized,
-                    "Требуется авторизация для доступа к кошельку.");
-            }
-
-            var result = store.GetWallet(currentUserId.Value);
-            return ToStoreResult(result);
-        })
-        .WithTags("Profile & Wallet")
-        .WithSummary("Получить баланс игровых баллов и историю операций (Ledger)");
-
         api.MapGet("/users/{username}", (
             string username,
             [FromQuery] bool? portfolioMode,
