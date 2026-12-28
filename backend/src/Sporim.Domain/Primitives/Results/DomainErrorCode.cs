@@ -8,6 +8,7 @@ public enum DomainErrorCode
     EventNotFound,
     ProofNotFound,
     PredictionNotFound,
+    UserNotFound,
     PredictionNotCancelable,
     EventClosed,
     CoefficientChanged,

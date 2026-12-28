@@ -92,6 +92,7 @@ components:
         - EVENT_NOT_FOUND
         - PROOF_NOT_FOUND
         - PREDICTION_NOT_FOUND
+        - USER_NOT_FOUND
         - PREDICTION_NOT_CANCELABLE
         - EVENT_CLOSED
         - COEFFICIENT_CHANGED
@@ -568,6 +569,34 @@ components:
         createdAt:
           type: string
           format: date-time
+        email:
+          type: string
+          format: email
+          nullable: true
+          description: Возвращается только в приватном профиле (`GET/PATCH /api/v1/me`) и отсутствует в публичном `/api/v1/users/{username}`.
+          example: "vanya@sporim.ru"
+        notificationsEnabled:
+          type: boolean
+          nullable: true
+          description: Флаг уведомлений о событиях и результатах. Возвращается только в приватном профиле (`/api/v1/me`).
+          example: true
+
+    UpdateMyProfileRequest:
+      type: object
+      description: Частичное обновление профиля текущего пользователя. Для очистки email передайте пустую строку `""` (доступно только при привязанном внешнем провайдере авторизации).
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 80
+          example: "Иван Аналитик"
+        email:
+          type: string
+          nullable: true
+          example: "ivan@sporim.ru"
+        notificationsEnabled:
+          type: boolean
+          example: false
 
     DraftEventRequest:
       type: object
@@ -1032,11 +1061,47 @@ paths:
         - BearerAuth: []
       responses:
         '200':
-          description: Профиль и игровая аналитика
+          description: Профиль и игровая аналитика (включая `email` и `notificationsEnabled`)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserProfileDto'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+    patch:
+      tags: [Profile & Wallet]
+      summary: Обновить отображаемое имя, email и настройки уведомлений текущего пользователя
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMyProfileRequest'
+      responses:
+        '200':
+          description: Обновлённый профиль текущего пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileDto'
+        '400':
+          description: Ошибка валидации полей или попытка занять уже используемый email
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
 
   /api/v1/wallet:
     get:
@@ -1071,11 +1136,17 @@ paths:
             default: false
       responses:
         '200':
-          description: Публичный профиль пользователя
+          description: Публичный профиль пользователя (без приватных полей `email` и `notificationsEnabled`)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserProfileDto'
+        '404':
+          description: Пользователь не найден (`USER_NOT_FOUND`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
 
   /api/v1/leaderboard:
     get:
@@ -1087,6 +1158,14 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/EventCategory'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
       responses:
         '200':
           description: Таблица лидеров

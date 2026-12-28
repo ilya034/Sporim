@@ -31,6 +31,9 @@ public sealed class PostgresApiFactory : WebApplicationFactory<Program>, IAsyncL
         builder.UseSetting("EmailOtp:CooldownSeconds", "60");
         builder.UseSetting("EmailOtp:CodeLifetimeSeconds", "600");
         builder.UseSetting("EmailOtp:DevFixedCode", TestFixedOtpCode);
+        builder.UseSetting("Database:ApplyMigrationsOnStartup", "false");
+        builder.UseSetting("BackgroundJobs:Enabled", "false");
+        builder.UseSetting("RateLimiting:Enabled", "false");
         builder.UseSetting("Seeding:Enabled", "false");
     }
 

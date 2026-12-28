@@ -6,6 +6,7 @@ public interface IOutboxMessageRepository
 {
     Task<IReadOnlyList<OutboxMessageEntity>> GetPendingBatchAsync(
         int batchSize = 50,
+        int maxAttempts = 5,
         CancellationToken cancellationToken = default);
 
     Task MarkProcessedAsync(

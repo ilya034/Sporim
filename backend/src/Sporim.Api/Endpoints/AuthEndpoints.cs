@@ -13,7 +13,9 @@ public static class AuthEndpoints
 {
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        var auth = app.MapGroup("/api/v1/auth").WithTags("Auth");
+        var auth = app.MapGroup("/api/v1/auth")
+            .WithTags("Auth")
+            .RequireRateLimiting("auth");
 
         auth.MapPost("/oauth/{provider}", async (
             string provider,

@@ -25,6 +25,7 @@ internal sealed class UserProfileReadRepository(
         return LoadProfileAsync(
             dbContext.Users.AsNoTracking().Where(u => u.Id == userId.Value),
             portfolioMode: false,
+            includePrivateFields: true,
             cancellationToken);
     }
 
@@ -42,12 +43,14 @@ internal sealed class UserProfileReadRepository(
         return LoadProfileAsync(
             dbContext.Users.AsNoTracking().Where(u => u.Username == normalizedUsername),
             portfolioMode,
+            includePrivateFields: false,
             cancellationToken);
     }
 
     private async Task<UserProfileReadModel?> LoadProfileAsync(
         IQueryable<UserEntity> userQuery,
         bool portfolioMode,
+        bool includePrivateFields,
         CancellationToken cancellationToken)
     {
         var row = await userQuery
@@ -57,6 +60,8 @@ internal sealed class UserProfileReadRepository(
                 u.Username,
                 u.DisplayName,
                 u.AvatarUrl,
+                u.Email,
+                u.MarketAndResultNotificationsEnabled,
                 u.Role,
                 u.CreatedAtUtc,
                 Balance = u.Wallet != null ? u.Wallet.Balance : 0L,
@@ -91,7 +96,9 @@ internal sealed class UserProfileReadRepository(
             row.Role,
             row.Balance,
             stats,
-            row.CreatedAtUtc);
+            row.CreatedAtUtc,
+            Email: includePrivateFields ? row.Email : null,
+            NotificationsEnabled: includePrivateFields ? row.MarketAndResultNotificationsEnabled : null);
     }
 
     private async Task<UserStatsReadModel> CalculateCategoryStatsAsync(

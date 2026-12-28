@@ -30,7 +30,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool requireExplicitJwtSigningKey = false)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -42,17 +43,19 @@ public static class DependencyInjection
                 $"Строка подключения PostgreSQL не настроена. Задайте ConnectionStrings:{DatabaseOptions.DefaultConnectionStringName} или {DatabaseOptions.SectionName}:ConnectionString.");
         }
 
-        var jwtOptions = ReadJwtOptions(configuration);
+        var jwtOptions = ReadJwtOptions(configuration, requireExplicitJwtSigningKey);
         var emailOtpOptions = ReadEmailOtpOptions(configuration);
+        var backgroundJobsOptions = ReadBackgroundJobsOptions(configuration);
 
-        return services.AddInfrastructure(dbOptions, jwtOptions, emailOtpOptions);
+        return services.AddInfrastructure(dbOptions, jwtOptions, emailOtpOptions, backgroundJobsOptions);
     }
 
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         DatabaseOptions databaseOptions,
         JwtOptions? jwtOptions = null,
-        EmailOtpOptions? emailOtpOptions = null)
+        EmailOtpOptions? emailOtpOptions = null,
+        BackgroundJobsOptions? backgroundJobsOptions = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(databaseOptions);
@@ -65,8 +68,12 @@ public static class DependencyInjection
         var resolvedEmailOtpOptions = emailOtpOptions ?? new EmailOtpOptions();
         resolvedEmailOtpOptions.Validate();
 
+        var resolvedBackgroundJobsOptions = backgroundJobsOptions ?? new BackgroundJobsOptions();
+        resolvedBackgroundJobsOptions.Validate();
+
         services.AddSingleton(resolvedJwtOptions);
         services.AddSingleton(resolvedEmailOtpOptions);
+        services.AddSingleton(resolvedBackgroundJobsOptions);
 
         services.AddDbContext<SporimDbContext>(options =>
         {
@@ -136,13 +143,23 @@ public static class DependencyInjection
         services.AddSingleton<IExternalAuthValidator, DevExternalAuthValidator>();
         services.AddSingleton<IEmailOtpService, InMemoryEmailOtpService>();
 
+        // Background job processors
+        services.AddScoped<IOutboxProcessor, OutboxProcessor>();
+        services.AddScoped<IEventAcceptanceCloser, EventAcceptanceCloser>();
+
         return services;
     }
 
-    private static JwtOptions ReadJwtOptions(IConfiguration configuration)
+    private static JwtOptions ReadJwtOptions(IConfiguration configuration, bool requireExplicitSigningKey)
     {
         var section = configuration.GetSection(JwtOptions.SectionName);
         var signingKey = section[nameof(JwtOptions.SigningKey)];
+
+        if (requireExplicitSigningKey && string.IsNullOrWhiteSpace(signingKey))
+        {
+            throw new InvalidOperationException(
+                $"Jwt:SigningKey обязателен вне окружения Development и должен быть не короче {JwtOptions.MinSigningKeyBytes} байт (UTF-8).");
+        }
 
         return new JwtOptions
         {
@@ -158,6 +175,31 @@ public static class DependencyInjection
             AccessTokenLifetimeMinutes = ParseInt(
                 section[nameof(JwtOptions.AccessTokenLifetimeMinutes)],
                 JwtOptions.DefaultAccessTokenLifetimeMinutes)
+        };
+    }
+
+    private static BackgroundJobsOptions ReadBackgroundJobsOptions(IConfiguration configuration)
+    {
+        var section = configuration.GetSection(BackgroundJobsOptions.SectionName);
+
+        return new BackgroundJobsOptions
+        {
+            Enabled = ParseBool(section[nameof(BackgroundJobsOptions.Enabled)], true),
+            OutboxPollingIntervalSeconds = ParseInt(
+                section[nameof(BackgroundJobsOptions.OutboxPollingIntervalSeconds)],
+                BackgroundJobsOptions.DefaultOutboxPollingIntervalSeconds),
+            OutboxBatchSize = ParseInt(
+                section[nameof(BackgroundJobsOptions.OutboxBatchSize)],
+                BackgroundJobsOptions.DefaultOutboxBatchSize),
+            OutboxMaxAttempts = ParseInt(
+                section[nameof(BackgroundJobsOptions.OutboxMaxAttempts)],
+                BackgroundJobsOptions.DefaultOutboxMaxAttempts),
+            EventClosingIntervalSeconds = ParseInt(
+                section[nameof(BackgroundJobsOptions.EventClosingIntervalSeconds)],
+                BackgroundJobsOptions.DefaultEventClosingIntervalSeconds),
+            EventClosingBatchSize = ParseInt(
+                section[nameof(BackgroundJobsOptions.EventClosingBatchSize)],
+                BackgroundJobsOptions.DefaultEventClosingBatchSize)
         };
     }
 

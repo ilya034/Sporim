@@ -46,8 +46,10 @@ docker compose down -v
 | --- | --- |
 | Frontend | `http://localhost:5173` |
 | Backend API (базовый URL) | `http://localhost:5000/api/v1` |
+| Интерактивная документация API (Scalar) | `http://localhost:5000/docs` |
+| Панель модератора | `http://localhost:5000/admin` |
 | OpenAPI-спецификация | `http://localhost:5000/openapi/v1.json` |
-| Healthcheck | `http://localhost:5000/health` |
+| Healthcheck (включая проверку PostgreSQL) | `http://localhost:5000/health` |
 | PostgreSQL | `localhost:5432` (БД/логин/пароль по умолчанию: `sporim`) |
 
 При старте в режиме `Development` с `Seeding__Enabled=true` бэкенд автоматически применяет миграции EF Core и заполняет базу начальными пользователями и событиями.
@@ -138,9 +140,14 @@ npm run preview
 | `POSTGRES_PASSWORD` | Пароль PostgreSQL | `sporim` |
 | `POSTGRES_DB` | Имя базы данных | `sporim` |
 | `ConnectionStrings__DefaultConnection` | Строка подключения EF Core к PostgreSQL | Задаётся в `docker-compose.yml` |
-| `Jwt__SigningKey` (`JWT_SIGNING_KEY`) | Секретный ключ подписи JWT | Dev-ключ из `appsettings.Development.json` |
+| `Jwt__SigningKey` (`JWT_SIGNING_KEY`) | Секретный ключ подписи JWT (обязателен в `Production`, >= 32 байт) | Dev-ключ из `appsettings.Development.json` |
 | `EmailOtp__DevFixedCode` (`EMAIL_OTP_DEV_FIXED_CODE`) | Фиксированный код подтверждения почты в dev-режиме | `482910` |
-| `Seeding__Enabled` | Автоматические миграции и заполнение БД при старте (только в `Development`) | `true` |
+| `Database__ApplyMigrationsOnStartup` | Автоматическое применение миграций EF Core при старте (в т.ч. в `Production`) | `false` (`true` в dev/Docker) |
+| `Seeding__Enabled` | Заполнение БД демо-данными при старте (только в `Development`) | `true` |
+| `BackgroundJobs__Enabled` | Включение фоновых воркеров (`OutboxProcessorWorker`, `EventAcceptanceClosingWorker`) | `true` |
+| `Cors__AllowedOrigins` | Разрешённые origin'ы для CORS в `Production` (массив или строка через запятую) | Пусто (`*` только в `Development`) |
+| `RateLimiting__Enabled` | Базовый Rate Limiting на `/api/v1/auth/*` и `POST /api/v1/events/{id}/predictions` | `true` |
+| `BootstrapAdmin__Enabled` | Идемпотентное создание начального администратора при старте (`BootstrapAdmin__Email`, `BootstrapAdmin__Username`, `BootstrapAdmin__DisplayName`) | `false` |
 
 ### Frontend
 
@@ -187,19 +194,11 @@ curl -X POST http://localhost:5000/api/v1/auth/oauth/telegram \
   -d '{"externalAuthToken":"vanya_analyst"}'
 ```
 
-### Быстрые dev-токены и служебные маршруты (временный MockStore)
+### Отладочные инструменты (только в `Development`)
 
-Часть маршрутов (`predictions`, `proofs`, `me`, `wallet`, `users`, `leaderboard`) временно работает поверх In-Memory `MockStore`. Для них поддерживаются быстрые dev-токены:
+Все маршруты API (`auth`, `events`, `predictions`, `proofs`, `me`, `wallet`, `users`, `leaderboard`, `admin/events`, `health`) работают поверх PostgreSQL.
 
-- `Authorization: Bearer mock-user-token` — игрок `vanya_analyst` (роль `user`).
-- `Authorization: Bearer mock-moderator-token` — модератор `moderator_max` (роль `moderator`).
-- `Authorization: Bearer mock-admin-token` — администратор `admin_root` (роль `admin`).
-
-Служебные инструменты для отладки и демонстрации:
-
-- `POST /api/v1/mock/reset` — сбросить состояние In-Memory `MockStore` к начальным данным.
-- `POST /api/v1/mock/events/{eventId}/expire-deadline` — принудительно закрыть дедлайн `acceptUntil` у события (для демонстрации `409 EVENT_CLOSED`).
-- Заголовок `X-Mock-Delay: 800` — добавить искусственную задержку ответа в миллисекундах (до `5000` мс) для проверки состояний загрузки на клиенте.
+- Заголовок `X-Mock-Delay: 800` (только в окружении `Development`) — добавить искусственную задержку ответа в миллисекундах (до `5000` мс) для проверки состояний загрузки на клиенте.
 
 ---
 
