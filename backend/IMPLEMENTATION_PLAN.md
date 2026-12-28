@@ -42,41 +42,56 @@
 - [x] Подключить реальные эндпоинты `/api/v1/events/{eventId}/predictions`, `/api/v1/predictions/{predictionId}/cancel`, `/api/v1/predictions/my`
 
 ### 2.4 Proofs (`Features/Proofs`)
-- [ ] `GetPublicProofQuery` + Handler (`IProofReadRepository.GetByShortCodeAsync`)
-- [ ] Подключить реальный эндпоинт `/api/v1/proofs/{shortCode}`
+- [ ] `GetPublicProofQuery` + Handler (`IProofReadRepository.GetByShortCodeAsync` + `IDateTimeProvider`)
+- [ ] Подключить реальный эндпоинт `GET /api/v1/proofs/{shortCode}` (`ProofsEndpoints.cs` + маппинг `PublicProofReadModel` → `PublicProofDto`)
 
 ### 2.5 Profile & Wallet (`Features/ProfileWallet`)
-- [ ] Расширить `UserProfileReadModel` / `UserProfileReadRepository` и контракты `/me` полями `email` и `notificationsEnabled` (по `ACCOUNT_PROFILE.md`)
+- [ ] Расширить `UserProfileReadModel`, `UserProfileReadRepository` и `UserProfileDto` полями `email` и `notificationsEnabled` для `/me` (по `ACCOUNT_PROFILE.md`, без утечки этих полей в публичном `/users/{username}`)
 - [x] `GetMyProfileQuery` + Handler
-- [ ] `UpdateMyProfileCommand` + Validator + Handler (`PATCH /api/v1/me` — валидация `displayName`, `email`, `notificationsEnabled`)
+- [ ] `UpdateMyProfileCommand` + Validator + Handler (`PATCH /api/v1/me` — валидация `displayName`, `email` с проверкой уникальности, `notificationsEnabled`, проверка инварианта `User.UpdateProfile`)
 - [x] `GetMyWalletQuery` + Handler
-- [ ] `GetPublicUserProfileQuery` + Handler
-- [ ] `GetLeaderboardQuery` + Handler
-- [ ] Подключить реальные эндпоинты `/api/v1/me`, `/api/v1/wallet`, `/api/v1/users/{username}`, `/api/v1/leaderboard`
+- [ ] `GetPublicUserProfileQuery` + Handler (`GET /api/v1/users/{username}`, поддержка `portfolioMode`)
+- [ ] `GetLeaderboardQuery` + Validator + Handler (`GET /api/v1/leaderboard`, опциональный фильтр `category` и `limit`)
+- [x] Подключить реальные эндпоинты `GET /api/v1/me`, `GET /api/v1/wallet`
+- [ ] Подключить реальные эндпоинты `PATCH /api/v1/me`, `GET /api/v1/users/{username}`, `GET /api/v1/leaderboard`
 
 ### 2.6 Admin & Moderation (`Features/Moderation`)
 - [x] `GetAdminEventsQuery` + Handler (`IEventReadRepository.ListForModerationAsync`)
 - [x] `CreateDraftEventCommand` + Validator + Handler (+ `AuditLog`)
 - [x] `UpdateDraftEventCommand` + Validator + Handler (`EventModerationService`, + `AuditLog`)
 - [x] `DeleteDraftEventCommand` + Handler
-- [x] `ResolveEventCommand` + Validator + Handler (`EventResolutionService`, `EventSettlementService`, обновление `Wallet`, `AuditLog`)
+- [x] `ResolveEventCommand` + Validator + Handler (`EventResolutionService`, `EventSettlementService`, обновление `Wallet`, `UserStats`, `AuditLog`)
 - [x] Подключить реальные эндпоинты `/api/v1/admin/events/*`
+- [x] Встроенная панель модератора (`/admin`) и документация Scalar (`/docs`)
 
 ## Этап 3. Фоновые процессы, Outbox и сидирование
 
-- [ ] Outbox Worker (`BackgroundService`) для `IOutboxMessageRepository` и диспетчеризации `IDomainEventHandler<>`
-- [ ] BackgroundService автозакрытия приёма прогнозов (`Open` → `AwaitingResult` по `AcceptUntil`)
+- [ ] Доработать `OutboxSerializer` (реестр типов `IDomainEvent` и десериализация) и реализовать `OutboxProcessorWorker : BackgroundService` для `IOutboxMessageRepository` и диспетчеризации `IDomainEventHandler<>` (с лимитом попыток и логированием)
+- [ ] Добавить `IEventRepository.ListOpenWithExpiredDeadlineAsync(...)` и реализовать `EventAcceptanceClosingWorker : BackgroundService` для автозакрытия приёма прогнозов (`Open` → `AwaitingResult` по `AcceptUntil`)
+- [ ] Добавить флаг конфигурации `BackgroundJobs:Enabled` (отключаемый в интеграционных тестах)
 - [x] Dev Database Seeder (применение миграций и демо-данные по флагу конфигурации)
 
-## Этап 4. Финализация Sporim.Api
+## Этап 4. Финализация Sporim.Api и подготовка к Production
 
-- [ ] Удалить `MockStore`, `MockTokenService`, `MockApiEndpoints` и `State/*` после переноса всех эндпоинтов
-- [ ] Добавить проверку подключения к PostgreSQL в `/health`
-- [ ] Проверить полное соответствие `shared/openapi.yml` и работы фронтенда
+- [ ] Удалить `MockStore`, `MockTokenService`, `MockApiEndpoints`, `State/*` и ограничить `X-Mock-Delay` только `Development` (или удалить)
+- [ ] Добавить проверку подключения к PostgreSQL (`CanConnectAsync`) в `/health` (`200` / `503`)
+- [ ] Усилить конфигурацию для `Production`: обязательный `Jwt:SigningKey` (>= 32 байт, без генерации эфемерного ключа), настраиваемый `Cors:AllowedOrigins`, `UseForwardedHeaders()` за reverse proxy, базовый Rate Limiting на `/auth/*` и создание прогнозов
+- [ ] Вынести `Database.MigrateAsync()` под отдельный флаг `Database:ApplyMigrationsOnStartup` (для применения миграций в `Production` без dev-сидера) и предусмотреть создание начального админа (`BootstrapAdmin` / скрипт)
+- [ ] Обновить `shared/openapi.yml` (`PATCH /api/v1/me`, поля `email` и `notificationsEnabled`) и проверить совместимость с фронтендом
 
-## Этап 5. Тестирование
+## Этап 5. Тестирование и финальная проверка
 
 - [x] Создать проект `Sporim.Application.Tests` и добавить в `backend/Project.slnx`
-- [x] Написать юнит-тесты для Auth (хендлеры, валидаторы, JWT, OTP)
-- [x] Настроить инфраструктуру интеграционных тестов с Testcontainers (PostgreSQL) в `Sporim.Api.Tests` и покрыть Auth-эндпоинты
-- [ ] Написать юнит- и интеграционные тесты для остальных фич (Events, Predictions, Proofs, ProfileWallet, Moderation)
+- [x] Написать юнит-тесты для Auth (хендлеры, валидаторы, JWT, OTP) и валидаторов Predictions
+- [x] Настроить инфраструктуру интеграционных тестов с Testcontainers (PostgreSQL) в `Sporim.Api.Tests` и покрыть Auth, Events/Moderation и Predictions/Wallet
+- [ ] Написать юнит-тесты для `GetPublicProof`, `UpdateMyProfile`, `GetPublicUserProfile`, `GetLeaderboard` и round-trip `OutboxSerializer`
+- [ ] Написать интеграционные тесты (`ProofsAndProfileIntegrationTests`, `/health`, фоновые воркеры) и заменить/удалить устаревшие тесты на `MockStore` (`MockApiIntegrationTests`, `StakeCancellationTests`)
+- [ ] Прогнать финальную проверку CI: `dotnet format --verify-no-changes`, `dotnet build -c Release`, `dotnet test -c Release`
+
+## Вне скоупа MVP (Этап 2 — после первого развёртывания)
+
+- [ ] Реальные провайдеры авторизации: SMTP для Email OTP и проверка подписей Telegram/VK OAuth
+- [ ] Redis (кэширование `/proofs/{shortCode}` и каталога, распределённый Rate Limiting)
+- [ ] Hangfire + SkiaSharp + S3/MinIO для фоновой генерации OpenGraph-карточек
+- [ ] Серверные эндпоинты для избранного (`FavoriteEvent`) и UGC-предложений (`OnModeration`)
+- [ ] Отдельная роль БД `app_backend_user` (`REVOKE UPDATE, DELETE ON predictions, ledger`) и наблюдаемость (Serilog/OpenTelemetry)

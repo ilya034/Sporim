@@ -33,7 +33,7 @@ export function getDemoPredictions(event: EventDetails) {
 }
 
 export function sessionHeaders() {
-  const token = sessionStorage.getItem('sporim.accessToken')
+  const token = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('sporim.accessToken') : null
   return token ? { Authorization: `Bearer ${token}` } : undefined
 }
 
@@ -131,6 +131,9 @@ export async function submitPrediction(
     if (response.status === 409 && error?.code === 'COEFFICIENT_CHANGED') {
       throw new PredictionRejected('Коэффициент изменился. Проверьте его и подтвердите ставку заново.', false, true)
     }
+    if (response.status === 409 && error?.code === 'INSUFFICIENT_BALANCE') {
+      throw new PredictionRejected(error?.message ?? 'Недостаточно баллов для этой ставки')
+    }
     if ([400, 403, 404, 422].includes(response.status)) {
       throw new PredictionRejected(error?.message ?? 'Сервер отклонил прогноз')
     }
@@ -190,7 +193,13 @@ export async function cancelPrediction(event: EventDetails, predictionId: string
     signal: AbortSignal.timeout(15000),
   })
   const result = await response.json().catch(() => null)
-  if (!response.ok) throw new Error(result?.message ?? 'Не удалось отменить ставку')
+  if (!response.ok) {
+    if (response.status === 401) throw new Error('Сессия истекла. Войдите повторно')
+    if (response.status === 409 && result?.code === 'PREDICTION_NOT_CANCELABLE') {
+      throw new Error(result?.message ?? 'Срок отмены ставки истёк')
+    }
+    throw new Error(result?.message ?? 'Не удалось отменить ставку')
+  }
   if (result?.prediction?.id !== predictionId || !result.prediction.canceledAt
       || !Number.isSafeInteger(result.updatedBalance) || result.updatedBalance < 0) {
     throw new Error('Ответ об отмене неполный. Повторите запрос')
