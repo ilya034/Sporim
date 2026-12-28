@@ -475,6 +475,61 @@
   font-size: 13px;
 }
 
+.profile-error {
+  margin: 0;
+  color: var(--red);
+  font-size: 13px;
+}
+
+.account-public-link {
+  color: var(--brand-light);
+  text-decoration: underline;
+  text-decoration-color: rgb(255 141 77 / 40%);
+  text-underline-offset: 3px;
+}
+
+.account-public-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.account-staff-banner {
+  margin-top: 20px;
+  padding: 16px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid rgb(255 107 31 / 32%);
+  border-radius: var(--radius-md);
+  background: rgb(255 107 31 / 8%);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.account-staff-banner .button {
+  min-height: 38px;
+  font-size: 13px;
+}
+
+.account-proof-link {
+  color: var(--brand-light);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: rgb(255 141 77 / 35%);
+  text-underline-offset: 3px;
+}
+
+.account-proof-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.account-proof-empty {
+  color: var(--text-muted);
+}
+
 .profile-local-note {
   margin: 0;
   color: var(--text-secondary);
@@ -678,8 +733,7 @@
   }
 
   .account-table tbody td:first-child,
-  .account-table tbody td:nth-child(2),
-  .account-table tbody td:last-child {
+  .account-table tbody td:nth-child(2) {
     grid-column: 1 / -1;
   }
 

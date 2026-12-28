@@ -34,8 +34,14 @@ export function WalletPage() {
           <div className="message-state" role="alert">
             <h2>{unauthorized ? 'Нужен вход в аккаунт' : 'Кошелёк недоступен'}</h2>
             <p>{error}</p>
-            {unauthorized && <p>Авторизация подключается отдельно. После входа обновите кошелёк</p>}
-            <button className="button button-primary" onClick={refresh}>Повторить загрузку</button>
+            <div className="message-actions">
+              {unauthorized && (
+                <Link className="button button-primary" to="/login?returnTo=%2Fwallet">Войти</Link>
+              )}
+              <button className={`button ${unauthorized ? 'button-secondary' : 'button-primary'}`} onClick={refresh}>
+                Повторить загрузку
+              </button>
+            </div>
           </div>
         )}
         {!loading && wallet && <>

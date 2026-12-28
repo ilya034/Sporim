@@ -3,9 +3,9 @@ name: Frontend CI
 
 on:
   pull_request:
-    branches: [main]
-#  push:
-#    branches: [main]
+    branches: [master]
+  push:
+    branches: [master]
 
 permissions:
   contents: read
@@ -38,7 +38,7 @@ jobs:
         run: npm ci
 
       - name: Lint
-        run: npm run lint
+        run: npm run lint --if-present
 
       - name: Type check
         run: npx tsc --noEmit

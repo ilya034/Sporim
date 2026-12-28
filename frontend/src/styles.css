@@ -856,14 +856,15 @@ main {
 
 .outcome-preview {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   gap: 7px;
   margin-top: 16px;
 }
 
-.outcome-preview span {
+.outcome-preview > span {
   display: flex;
   justify-content: space-between;
+  gap: 6px;
   border: 1px solid;
   border-radius: 9px;
   padding: 10px 11px;
@@ -880,6 +881,12 @@ main {
   color: var(--red);
   border-color: rgb(255 79 112 / 30%);
   background: rgb(255 79 112 / 5%);
+}
+
+.outcome-preview .neutral {
+  color: var(--blue);
+  border-color: rgb(91 161 255 / 30%);
+  background: rgb(91 161 255 / 7%);
 }
 
 .favorite-toggle {

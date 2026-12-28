@@ -84,13 +84,15 @@ export async function submitPrediction(
 
     const coefficient = demoCoefficient(outcome, event.outcomes.length)
     const createdAt = new Date().toISOString()
+    const shortCode = `demo-${key.replace(/-/g, '').slice(0, 8)}`
     const prediction: UserPredictionSummary = {
       id: key,
       coefficient,
       cancellationQuote: demoCancellationQuote(request.stake, coefficient),
       thesisText: request.thesis ?? null,
-      shortCode: '',
-      proofUrl: '',
+      estimatedProbability: request.estimatedProbability ?? null,
+      shortCode,
+      proofUrl: `/p/${shortCode}`,
       outcomeId: outcome.id,
       outcomeTitle: outcome.title,
       stakeAmount: request.stake,

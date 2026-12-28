@@ -2,6 +2,7 @@ export interface PredictionBody {
   outcomeId: string
   stake: number
   thesis?: string
+  estimatedProbability?: number
   expectedCoefficient?: number
 }
 
@@ -38,6 +39,9 @@ export function readAttempt(slot: string): PredictionAttempt | null {
       || !Number.isSafeInteger(attempt.body.stake) || attempt.body.stake < 0
       || (attempt.body.expectedCoefficient !== undefined
         && (!Number.isFinite(attempt.body.expectedCoefficient) || attempt.body.expectedCoefficient < 1))
+      || (attempt.body.estimatedProbability !== undefined
+        && (!Number.isSafeInteger(attempt.body.estimatedProbability)
+          || attempt.body.estimatedProbability < 1 || attempt.body.estimatedProbability > 99))
       || (attempt.body.thesis !== undefined && typeof attempt.body.thesis !== 'string')) {
     throw new Error('Не удалось восстановить отправленный прогноз')
   }
