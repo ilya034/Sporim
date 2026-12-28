@@ -65,6 +65,7 @@ public static class PredictionsEndpoints
                 statusCode: statusCode);
         })
         .RequireAuthorization()
+        .RequireRateLimiting("predictions")
         .WithSummary("Отправить подтверждённый прогноз на событие (с поддержкой Idempotency-Key)");
 
         api.MapPost("/predictions/{predictionId}/cancel", async (

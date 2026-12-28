@@ -11,12 +11,14 @@ internal sealed class OutboxMessageRepository(SporimDbContext dbContext) : IOutb
 
     public async Task<IReadOnlyList<OutboxMessageEntity>> GetPendingBatchAsync(
         int batchSize = DefaultBatchSize,
+        int maxAttempts = 5,
         CancellationToken cancellationToken = default)
     {
         var normalizedBatchSize = batchSize < 1 ? DefaultBatchSize : Math.Min(batchSize, MaxBatchSize);
+        var normalizedMaxAttempts = maxAttempts < 1 ? 1 : maxAttempts;
 
         var items = await dbContext.OutboxMessages
-            .Where(m => m.ProcessedAtUtc == null)
+            .Where(m => m.ProcessedAtUtc == null && m.Attempts < normalizedMaxAttempts)
             .OrderBy(m => m.OccurredAtUtc)
             .Take(normalizedBatchSize)
             .ToListAsync(cancellationToken);

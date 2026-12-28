@@ -109,6 +109,9 @@ public enum ErrorCode
     [JsonStringEnumMemberName("PREDICTION_NOT_FOUND")]
     PredictionNotFound,
 
+    [JsonStringEnumMemberName("USER_NOT_FOUND")]
+    UserNotFound,
+
     [JsonStringEnumMemberName("PREDICTION_NOT_CANCELABLE")]
     PredictionNotCancelable,
 

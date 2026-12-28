@@ -20,12 +20,16 @@ public static class DevDatabaseSeeder
 {
     public static async Task MigrateAndSeedAsync(IServiceProvider services, CancellationToken cancellationToken = default)
     {
+        await DatabaseStartupInitializer.ApplyMigrationsAsync(services, cancellationToken);
+        await SeedAsync(services, cancellationToken);
+    }
+
+    public static async Task SeedAsync(IServiceProvider services, CancellationToken cancellationToken = default)
+    {
         using var scope = services.CreateScope();
         var sp = scope.ServiceProvider;
         var logger = sp.GetService<ILoggerFactory>()?.CreateLogger("DevDatabaseSeeder");
         var dbContext = sp.GetRequiredService<SporimDbContext>();
-
-        await dbContext.Database.MigrateAsync(cancellationToken);
 
         if (await dbContext.Users.AsNoTracking().AnyAsync(cancellationToken))
         {

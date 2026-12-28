@@ -45,6 +45,7 @@ public static class ApiResultExtensions
             DomainErrorCode.EventNotFound => (StatusCodes.Status404NotFound, ErrorCode.EventNotFound),
             DomainErrorCode.ProofNotFound => (StatusCodes.Status404NotFound, ErrorCode.ProofNotFound),
             DomainErrorCode.PredictionNotFound => (StatusCodes.Status404NotFound, ErrorCode.PredictionNotFound),
+            DomainErrorCode.UserNotFound => (StatusCodes.Status404NotFound, ErrorCode.UserNotFound),
             DomainErrorCode.PredictionNotCancelable => (StatusCodes.Status409Conflict, ErrorCode.PredictionNotCancelable),
             DomainErrorCode.EventClosed => (StatusCodes.Status409Conflict, ErrorCode.EventClosed),
             DomainErrorCode.CoefficientChanged => (StatusCodes.Status409Conflict, ErrorCode.CoefficientChanged),

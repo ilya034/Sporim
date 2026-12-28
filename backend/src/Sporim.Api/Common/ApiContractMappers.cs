@@ -3,6 +3,7 @@ using Sporim.Application.Common.Pagination;
 using Sporim.Application.Features.Events.Queries;
 using Sporim.Application.Features.Predictions.Queries;
 using Sporim.Application.Features.ProfileWallet.Queries;
+using Sporim.Application.Features.Proofs.Queries;
 using Sporim.Domain.Analytics;
 using Sporim.Domain.IdentityWallet.Enums;
 using DomainEventCategory = Sporim.Domain.Events.Enums.EventCategory;
@@ -24,7 +25,60 @@ public static class ApiContractMappers
             Role: model.Role.ToApiRole(),
             Balance: model.Balance,
             Stats: model.Stats.ToDto(),
-            CreatedAt: model.CreatedAtUtc);
+            CreatedAt: model.CreatedAtUtc,
+            Email: model.Email,
+            NotificationsEnabled: model.NotificationsEnabled);
+    }
+
+    public static PublicProofDto ToDto(this PublicProofReadModel model)
+    {
+        return new PublicProofDto(
+            ShortCode: model.ShortCode,
+            Author: model.Author.ToDto(),
+            Event: model.Event.ToDto(),
+            OutcomeTitle: model.OutcomeTitle,
+            StakeAmount: model.StakeAmount,
+            EstimatedProbability: model.EstimatedProbability,
+            ThesisText: model.ThesisText,
+            CreatedAt: model.CreatedAtUtc,
+            OgImageUrl: model.OgImageUrl,
+            Resolution: model.Resolution?.ToDto(),
+            IsWin: model.IsWin,
+            CanceledAt: model.CanceledAtUtc);
+    }
+
+    public static ProofAuthorDto ToDto(this ProofAuthorReadModel model)
+    {
+        return new ProofAuthorDto(
+            Username: model.Username,
+            DisplayName: model.DisplayName,
+            AvatarUrl: model.AvatarUrl,
+            RankCode: model.Rank.ToCode(),
+            WinRate: (double)model.WinRate);
+    }
+
+    public static ProofEventDto ToDto(this ProofEventReadModel model)
+    {
+        return new ProofEventDto(
+            Id: model.Id.Value,
+            Slug: model.Slug,
+            Title: model.Title,
+            Category: model.Category.ToApiCategory(),
+            Status: model.EffectiveStatus.ToApiStatus(),
+            EventDate: model.EventDateUtc);
+    }
+
+    public static LeaderboardItemDto ToDto(this LeaderboardEntryReadModel model)
+    {
+        return new LeaderboardItemDto(
+            RankPosition: model.RankPosition,
+            Username: model.Username,
+            DisplayName: model.DisplayName,
+            AvatarUrl: model.AvatarUrl,
+            WinRate: (double)model.WinRate,
+            WinsCount: model.WinsCount,
+            TotalResolved: model.TotalResolved,
+            RankCode: model.Rank.ToCode());
     }
 
     public static UserStatsDto ToDto(this UserStatsReadModel model)

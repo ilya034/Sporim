@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Sporim.Domain.Events;
+using Sporim.Domain.Events.Enums;
 using Sporim.Domain.Events.Repositories;
 using Sporim.Domain.Events.ValueObjects;
 using Sporim.Domain.Primitives.Ids;
@@ -38,6 +39,34 @@ internal sealed class EventRepository(SporimDbContext dbContext) : IEventReposit
             .FirstOrDefaultAsync(e => e.Slug == slug.Value, cancellationToken);
 
         return MapAndTrack(entity, expectedPredicate: e => e.Slug == slug);
+    }
+
+    public async Task<IReadOnlyList<PredictionEvent>> ListOpenWithExpiredDeadlineAsync(
+        DateTimeOffset utcNow,
+        int batchSize = 100,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedNow = utcNow.ToUniversalTime();
+        var normalizedBatchSize = batchSize < 1 ? 100 : Math.Min(batchSize, 500);
+
+        var entities = await dbContext.Events
+            .Include(e => e.Outcomes)
+            .Where(e => e.Status == EventStatus.Open && e.AcceptUntilUtc <= normalizedNow)
+            .OrderBy(e => e.AcceptUntilUtc)
+            .Take(normalizedBatchSize)
+            .ToListAsync(cancellationToken);
+
+        var result = new List<PredictionEvent>(entities.Count);
+        foreach (var entity in entities)
+        {
+            var domainEvent = MapAndTrack(entity);
+            if (domainEvent is not null)
+            {
+                result.Add(domainEvent);
+            }
+        }
+
+        return result.AsReadOnly();
     }
 
     public async Task AddAsync(PredictionEvent predictionEvent, CancellationToken cancellationToken = default)

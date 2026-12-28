@@ -11,4 +11,6 @@ public sealed record UserProfileReadModel(
     UserRole Role,
     long Balance,
     UserStatsReadModel Stats,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    string? Email = null,
+    bool? NotificationsEnabled = null);

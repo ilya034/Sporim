@@ -43,6 +43,11 @@ public sealed record DomainError(
         return new DomainError(DomainErrorCode.PredictionNotFound, message);
     }
 
+    public static DomainError UserNotFound(string message = "Пользователь не найден.")
+    {
+        return new DomainError(DomainErrorCode.UserNotFound, message);
+    }
+
     public static DomainError PredictionNotCancelable(
         string message = "Ставку можно отменить только до закрытия приёма прогнозов.")
     {

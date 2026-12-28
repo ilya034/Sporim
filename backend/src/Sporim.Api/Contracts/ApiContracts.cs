@@ -186,7 +186,14 @@ public sealed record UserProfileDto(
     Role Role,
     long Balance,
     UserStatsDto Stats,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string? Email = null,
+    bool? NotificationsEnabled = null);
+
+public sealed record UpdateMyProfileRequest(
+    string? DisplayName = null,
+    string? Email = null,
+    bool? NotificationsEnabled = null);
 
 public sealed record LeaderboardItemDto(
     int RankPosition,
