@@ -18,6 +18,7 @@ public interface IPredictionRepository
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Prediction>> ListByEventAsync(EventId eventId, CancellationToken cancellationToken = default);
+    Task<int> CountByUserAsync(UserId userId, CancellationToken cancellationToken = default);
     Task<bool> ExistsForEventAsync(EventId eventId, CancellationToken cancellationToken = default);
     Task AddAsync(Prediction prediction, CancellationToken cancellationToken = default);
 }

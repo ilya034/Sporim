@@ -431,7 +431,7 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
                     {prediction.coefficient !== undefined && (
                       <small>Коэффициент ставки · {prediction.coefficient.toLocaleString('ru-RU', { minimumFractionDigits: 2 })}</small>
                     )}
-                    {prediction.isWin === true && prediction.payoutAmount !== undefined && (
+                    {prediction.isWin === true && prediction.payoutAmount != null && (
                       <small>Выплачено · {prediction.payoutAmount} б.</small>
                     )}
                     {prediction.thesisText && <small>Пояснение · {prediction.thesisText}</small>}

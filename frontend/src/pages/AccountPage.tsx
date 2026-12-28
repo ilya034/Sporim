@@ -43,7 +43,7 @@ const number = new Intl.NumberFormat('ru-RU')
 const percent = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
 
 function summarize(history: Entry[]): AccountStats {
-  const resolved = history.filter(({ prediction }) => prediction.isWin !== null)
+  const resolved = history.filter(({ prediction }) => typeof prediction.isWin === 'boolean')
   const winsCount = resolved.filter(({ prediction }) => prediction.isWin === true).length
   return {
     totalPredictions: history.length,
@@ -109,7 +109,7 @@ function initials(name: string) {
 }
 
 function isResolved(entry: Entry) {
-  return entry.prediction.isWin !== null
+  return typeof entry.prediction.isWin === 'boolean'
 }
 
 function predictionState(entry: Entry) {

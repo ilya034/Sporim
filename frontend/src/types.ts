@@ -41,8 +41,8 @@ export interface UserPredictionSummary {
   outcomeTitle: string
   stakeAmount: number
   createdAt: string
-  isWin: boolean | null
-  payoutAmount?: number
+  isWin?: boolean | null
+  payoutAmount?: number | null
 }
 
 export interface EventCardItem {

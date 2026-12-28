@@ -48,7 +48,11 @@ export async function getEvents(
   if (filters.category !== 'all') params.set('category', filters.category)
   if (filters.onlyActive) params.set('onlyActive', 'true')
 
-  const response = await fetch(`${API_BASE_URL}/api/v1/events?${params}`, { signal })
+  const response = await fetch(`${API_BASE_URL}/api/v1/events?${params}`, {
+    headers: sessionHeaders(),
+    cache: 'no-store',
+    signal,
+  })
   if (!response.ok) {
     throw new Error('Не удалось загрузить события')
   }

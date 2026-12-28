@@ -1,11 +1,14 @@
 using Sporim.Api.Contracts;
 using Sporim.Application.Common.Pagination;
 using Sporim.Application.Features.Events.Queries;
+using Sporim.Application.Features.Predictions.Queries;
 using Sporim.Application.Features.ProfileWallet.Queries;
 using Sporim.Domain.Analytics;
 using Sporim.Domain.IdentityWallet.Enums;
 using DomainEventCategory = Sporim.Domain.Events.Enums.EventCategory;
 using DomainEventStatus = Sporim.Domain.Events.Enums.EventStatus;
+using DomainLedgerReason = Sporim.Domain.IdentityWallet.Enums.LedgerReason;
+using DomainLedgerReferenceType = Sporim.Domain.IdentityWallet.Enums.LedgerReferenceType;
 
 namespace Sporim.Api.Common;
 
@@ -126,6 +129,62 @@ public static class ApiContractMappers
                     model.CancellationQuote.DeductionPercent,
                     model.CancellationQuote.RefundAmount),
             Coefficient: model.Coefficient);
+    }
+
+    public static MyPredictionItemDto ToDto(this UserPredictionHistoryItemReadModel model)
+    {
+        return new MyPredictionItemDto(
+            Prediction: model.Prediction.ToDto(),
+            EventId: model.EventId.Value,
+            EventTitle: model.EventTitle,
+            EventSlug: model.EventSlug,
+            EventCategory: model.EventCategory.ToApiCategory(),
+            EventStatus: model.EffectiveEventStatus.ToApiStatus(),
+            EventDate: model.EventDateUtc,
+            Resolution: model.Resolution?.ToDto());
+    }
+
+    public static WalletSummaryDto ToDto(this WalletSummaryReadModel model)
+    {
+        return new WalletSummaryDto(
+            Balance: model.Balance,
+            UpdatedAt: model.UpdatedAtUtc,
+            Transactions: model.Transactions.Select(ToDto).ToList());
+    }
+
+    public static WalletTransactionDto ToDto(this LedgerTransactionReadModel model)
+    {
+        return new WalletTransactionDto(
+            Id: model.Id.Value,
+            AmountDelta: model.AmountDelta,
+            Reason: model.Reason.ToApiLedgerReason(),
+            ReferenceType: model.ReferenceType.ToApiLedgerReferenceType(),
+            ReferenceId: model.ReferenceId,
+            Description: model.Description,
+            CreatedAt: model.CreatedAtUtc);
+    }
+
+    public static Contracts.LedgerReason ToApiLedgerReason(this DomainLedgerReason reason)
+    {
+        return reason switch
+        {
+            DomainLedgerReason.WelcomeBonus => Contracts.LedgerReason.WelcomeBonus,
+            DomainLedgerReason.PredictionStake => Contracts.LedgerReason.PredictionStake,
+            DomainLedgerReason.PredictionPayout => Contracts.LedgerReason.PredictionPayout,
+            DomainLedgerReason.Refund => Contracts.LedgerReason.Refund,
+            _ => Contracts.LedgerReason.Refund
+        };
+    }
+
+    public static Contracts.LedgerReferenceType ToApiLedgerReferenceType(this DomainLedgerReferenceType referenceType)
+    {
+        return referenceType switch
+        {
+            DomainLedgerReferenceType.Event => Contracts.LedgerReferenceType.Event,
+            DomainLedgerReferenceType.Prediction => Contracts.LedgerReferenceType.Prediction,
+            DomainLedgerReferenceType.System => Contracts.LedgerReferenceType.System,
+            _ => Contracts.LedgerReferenceType.System
+        };
     }
 
     public static Role ToApiRole(this UserRole role)

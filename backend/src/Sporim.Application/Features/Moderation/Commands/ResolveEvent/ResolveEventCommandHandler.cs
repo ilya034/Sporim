@@ -4,6 +4,9 @@ using Sporim.Application.Abstractions.Messaging;
 using Sporim.Application.Abstractions.Security;
 using Sporim.Application.Common.Validation;
 using Sporim.Application.Features.Events.Queries;
+using Sporim.Domain.Analytics;
+using Sporim.Domain.Analytics.Policies;
+using Sporim.Domain.Analytics.ValueObjects;
 using Sporim.Domain.Events.Repositories;
 using Sporim.Domain.IdentityWallet;
 using Sporim.Domain.IdentityWallet.Repositories;
@@ -28,10 +31,12 @@ public sealed class ResolveEventCommandHandler(
     IWalletRepository walletRepository,
     IEventResolutionRepository resolutionRepository,
     IPredictionSettlementRepository settlementRepository,
+    IUserStatsRepository userStatsRepository,
     IAuditLogRepository auditLogRepository,
     EventResolutionService resolutionService,
     EventSettlementService settlementService,
     IPayoutPolicy payoutPolicy,
+    IRankPolicy rankPolicy,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider)
     : ICommandHandler<ResolveEventCommand, EventDetailsReadModel>
@@ -157,6 +162,54 @@ public sealed class ResolveEventCommandHandler(
             if (settlements.Count > 0)
             {
                 await settlementRepository.AddRangeAsync(settlements, ct);
+
+                var predictionsById = predictions.ToDictionary(p => p.Id);
+                var settlementsByUser = settlements.GroupBy(s => s.UserId);
+
+                foreach (var userGroup in settlementsByUser)
+                {
+                    var affectedUserId = userGroup.Key;
+                    var existingSamples = await settlementRepository.ListSettledSamplesByUserAsync(affectedUserId, ct);
+                    var mergedSamples = existingSamples.ToDictionary(s => s.PredictionId);
+
+                    foreach (var settlement in userGroup)
+                    {
+                        predictionsById.TryGetValue(settlement.PredictionId, out var pred);
+                        mergedSamples[settlement.PredictionId] = new SettledPredictionSample(
+                            settlement.PredictionId,
+                            settlement.IsWin,
+                            pred?.EstimatedProbability,
+                            settlement.SettledAtUtc);
+                    }
+
+                    var totalPredictions = Math.Max(
+                        await predictionRepository.CountByUserAsync(affectedUserId, ct),
+                        mergedSamples.Count);
+
+                    var stats = await userStatsRepository.GetByUserIdAsync(affectedUserId, ct);
+                    if (stats is null)
+                    {
+                        var initialStatsResult = UserStats.CreateInitial(affectedUserId, now);
+                        if (initialStatsResult.IsFailure)
+                        {
+                            return Result.Failure(initialStatsResult.Error!);
+                        }
+
+                        stats = initialStatsResult.Value;
+                        await userStatsRepository.AddAsync(stats, ct);
+                    }
+
+                    var recalcResult = stats.Recalculate(
+                        totalPredictions,
+                        mergedSamples.Values.ToList(),
+                        rankPolicy,
+                        now);
+
+                    if (recalcResult.IsFailure)
+                    {
+                        return Result.Failure(recalcResult.Error!);
+                    }
+                }
             }
 
             await auditLogRepository.AddAsync(auditLog, ct);
