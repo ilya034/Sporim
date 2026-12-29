@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiRequestError, clearSession, isDemoMode } from '../api/auth'
+import { ApiRequestError, isDemoMode } from '../api/auth'
 import { getDemoPredictions, getDemoWallet } from '../api/predictions'
 import { fetchMyPredictions, fetchMyProfile, updateMyProfile } from '../api/profile'
+import { Icon } from '../components/Icon'
+import { useSession } from '../components/SessionProvider'
 import { mockEvents } from '../data/mockEvents'
 import type { MyPredictionItem, UserProfile, UserRole, UserStats } from '../types'
 import { categoryLabels, formatDate, formatInitials, formatRank } from '../utils/formatters'
@@ -123,7 +125,6 @@ function ProfileSettings({
   account: Account
   onSaved: (updated: { displayName: string; email: string; notificationsEnabled: boolean; profile?: UserProfile }) => void
 }) {
-  const navigate = useNavigate()
   const [settings, setSettings] = useState<ProfileSettingsValue>(() => ({
     name: account.displayName,
     email: account.email,
@@ -242,19 +243,6 @@ function ProfileSettings({
         <button className="button button-primary" disabled={busy}>
           {busy ? 'Сохраняем…' : 'Сохранить'}
         </button>
-        {!account.isDemo && (
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={busy}
-            onClick={() => {
-              clearSession()
-              navigate('/')
-            }}
-          >
-            Выйти
-          </button>
-        )}
       </div>
       {message && <p className="profile-message" role="status">{message}</p>}
       {errorMessage && <p className="profile-error" role="alert">{errorMessage}</p>}
@@ -276,6 +264,8 @@ function AccountLoading() {
 }
 
 export function AccountPage() {
+  const navigate = useNavigate()
+  const { logout } = useSession()
   const [account, setAccount] = useState<Account | null>(null)
   const [error, setError] = useState('')
   const [unauthorized, setUnauthorized] = useState(false)
@@ -354,22 +344,37 @@ export function AccountPage() {
           <h1>Личный кабинет</h1>
           <p>Ваши прогнозы, игровой баланс и настройки профиля.</p>
         </div>
-        <div className="account-identity">
-          <span className="account-avatar" aria-hidden="true">{formatInitials(account.displayName)}</span>
-          <span className="account-identity-copy">
-            <strong>{account.displayName}</strong>
-            <span>
-              {account.isDemo ? (
-                'Демо-режим'
-              ) : account.username ? (
-                <Link className="account-public-link" to={`/users/${encodeURIComponent(account.username)}`}>
-                  @{account.username} · {formatRank(account.stats.rankCode)}
-                </Link>
-              ) : (
-                formatRank(account.stats.rankCode)
-              )}
+        <div className="account-heading-actions">
+          <div className="account-identity">
+            <span className="account-avatar" aria-hidden="true">{formatInitials(account.displayName)}</span>
+            <span className="account-identity-copy">
+              <strong>{account.displayName}</strong>
+              <span>
+                {account.isDemo ? (
+                  'Демо-режим'
+                ) : account.username ? (
+                  <Link className="account-public-link" to={`/users/${encodeURIComponent(account.username)}`}>
+                    @{account.username} · {formatRank(account.stats.rankCode)}
+                  </Link>
+                ) : (
+                  formatRank(account.stats.rankCode)
+                )}
+              </span>
             </span>
-          </span>
+          </div>
+          {!account.isDemo && (
+            <button
+              type="button"
+              className="button button-ghost account-logout"
+              onClick={() => {
+                logout()
+                navigate('/')
+              }}
+            >
+              <Icon name="logout" size={18} />
+              Выйти
+            </button>
+          )}
         </div>
       </header>
 

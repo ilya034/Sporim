@@ -34,10 +34,30 @@
   line-height: 1.55;
 }
 
+.account-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
 .account-identity {
   justify-content: flex-start;
   flex-shrink: 0;
   padding-top: 2px;
+}
+
+.account-logout {
+  min-height: 42px;
+  padding: 0 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.account-logout:hover:not(:disabled) {
+  color: var(--text);
+  border-color: rgb(255 79 112 / 55%);
+  background: rgb(255 79 112 / 8%);
 }
 
 .account-avatar {
@@ -589,6 +609,12 @@
 
   .account-heading h1 {
     font-size: 30px;
+  }
+
+  .account-heading-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 12px;
   }
 
   .account-identity {
