@@ -45,9 +45,15 @@ public static class DependencyInjection
 
         var jwtOptions = ReadJwtOptions(configuration, requireExplicitJwtSigningKey);
         var emailOtpOptions = ReadEmailOtpOptions(configuration);
+        var emailDeliveryOptions = ReadEmailDeliveryOptions(configuration);
         var backgroundJobsOptions = ReadBackgroundJobsOptions(configuration);
 
-        return services.AddInfrastructure(dbOptions, jwtOptions, emailOtpOptions, backgroundJobsOptions);
+        return services.AddInfrastructure(
+            dbOptions,
+            jwtOptions,
+            emailOtpOptions,
+            backgroundJobsOptions,
+            emailDeliveryOptions);
     }
 
     public static IServiceCollection AddInfrastructure(
@@ -55,7 +61,8 @@ public static class DependencyInjection
         DatabaseOptions databaseOptions,
         JwtOptions? jwtOptions = null,
         EmailOtpOptions? emailOtpOptions = null,
-        BackgroundJobsOptions? backgroundJobsOptions = null)
+        BackgroundJobsOptions? backgroundJobsOptions = null,
+        EmailDeliveryOptions? emailDeliveryOptions = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(databaseOptions);
@@ -68,11 +75,15 @@ public static class DependencyInjection
         var resolvedEmailOtpOptions = emailOtpOptions ?? new EmailOtpOptions();
         resolvedEmailOtpOptions.Validate();
 
+        var resolvedEmailDeliveryOptions = emailDeliveryOptions ?? new EmailDeliveryOptions();
+        resolvedEmailDeliveryOptions.Validate();
+
         var resolvedBackgroundJobsOptions = backgroundJobsOptions ?? new BackgroundJobsOptions();
         resolvedBackgroundJobsOptions.Validate();
 
         services.AddSingleton(resolvedJwtOptions);
         services.AddSingleton(resolvedEmailOtpOptions);
+        services.AddSingleton(resolvedEmailDeliveryOptions);
         services.AddSingleton(resolvedBackgroundJobsOptions);
 
         services.AddDbContext<SporimDbContext>(options =>
@@ -138,9 +149,18 @@ public static class DependencyInjection
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
         services.AddSingleton<IShortCodeGenerator, CryptoBase62ShortCodeGenerator>();
 
-        // Auth services (JWT + dev OAuth/Email OTP)
+        // Auth services (JWT + dev OAuth/Email OTP + optional HTTPS email delivery)
         services.AddSingleton<IAuthTokenService, JwtAuthTokenService>();
         services.AddSingleton<IExternalAuthValidator, DevExternalAuthValidator>();
+        services.AddSingleton<IEmailOtpSender>(sp =>
+        {
+            var deliveryOptions = sp.GetRequiredService<EmailDeliveryOptions>();
+            return deliveryOptions.IsEnabled
+                ? new HttpEmailOtpSender(
+                    deliveryOptions,
+                    sp.GetService<Microsoft.Extensions.Logging.ILogger<HttpEmailOtpSender>>())
+                : NoOpEmailOtpSender.Instance;
+        });
         services.AddSingleton<IEmailOtpService, InMemoryEmailOtpService>();
 
         // Background job processors
@@ -224,6 +244,31 @@ public static class DependencyInjection
                 section[nameof(EmailOtpOptions.CodeLifetimeSeconds)],
                 EmailOtpOptions.DefaultCodeLifetimeSeconds),
             DevFixedCode = section[nameof(EmailOtpOptions.DevFixedCode)]
+        };
+    }
+
+    private static EmailDeliveryOptions ReadEmailDeliveryOptions(IConfiguration configuration)
+    {
+        var section = configuration.GetSection(EmailDeliveryOptions.SectionName);
+
+        return new EmailDeliveryOptions
+        {
+            Provider = string.IsNullOrWhiteSpace(section[nameof(EmailDeliveryOptions.Provider)])
+                ? EmailDeliveryOptions.ProviderNone
+                : section[nameof(EmailDeliveryOptions.Provider)]!,
+            FromEmail = section[nameof(EmailDeliveryOptions.FromEmail)],
+            FromName = string.IsNullOrWhiteSpace(section[nameof(EmailDeliveryOptions.FromName)])
+                ? EmailDeliveryOptions.DefaultFromName
+                : section[nameof(EmailDeliveryOptions.FromName)]!,
+            ApiKey = section[nameof(EmailDeliveryOptions.ApiKey)],
+            ApiUrl = section[nameof(EmailDeliveryOptions.ApiUrl)],
+            EmailJsServiceId = section[nameof(EmailDeliveryOptions.EmailJsServiceId)],
+            EmailJsTemplateId = section[nameof(EmailDeliveryOptions.EmailJsTemplateId)],
+            EmailJsPublicKey = section[nameof(EmailDeliveryOptions.EmailJsPublicKey)],
+            EmailJsPrivateKey = section[nameof(EmailDeliveryOptions.EmailJsPrivateKey)],
+            TimeoutSeconds = ParseInt(
+                section[nameof(EmailDeliveryOptions.TimeoutSeconds)],
+                EmailDeliveryOptions.DefaultTimeoutSeconds)
         };
     }
 

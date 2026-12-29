@@ -48,6 +48,15 @@ services:
       Seeding__Enabled: ${SEEDING_ENABLED:-false}
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY (>= 32 chars) in .env}
       EmailOtp__DevFixedCode: ${EMAIL_OTP_DEV_FIXED_CODE:-}
+      EmailDelivery__Provider: ${EMAIL_DELIVERY_PROVIDER:-None}
+      EmailDelivery__FromEmail: ${EMAIL_DELIVERY_FROM_EMAIL:-}
+      EmailDelivery__FromName: ${EMAIL_DELIVERY_FROM_NAME:-СПОРИМ}
+      EmailDelivery__ApiKey: ${EMAIL_DELIVERY_API_KEY:-}
+      EmailDelivery__ApiUrl: ${EMAIL_DELIVERY_API_URL:-}
+      EmailDelivery__EmailJsServiceId: ${EMAIL_DELIVERY_EMAILJS_SERVICE_ID:-}
+      EmailDelivery__EmailJsTemplateId: ${EMAIL_DELIVERY_EMAILJS_TEMPLATE_ID:-}
+      EmailDelivery__EmailJsPublicKey: ${EMAIL_DELIVERY_EMAILJS_PUBLIC_KEY:-}
+      EmailDelivery__EmailJsPrivateKey: ${EMAIL_DELIVERY_EMAILJS_PRIVATE_KEY:-}
       Cors__AllowedOrigins__0: https://${DOMAIN:?Set DOMAIN in .env}
       BootstrapAdmin__Enabled: ${BOOTSTRAP_ADMIN_ENABLED:-false}
       BootstrapAdmin__Email: ${BOOTSTRAP_ADMIN_EMAIL:-}
