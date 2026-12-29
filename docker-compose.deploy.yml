@@ -1,0 +1,77 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sporim-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sporim}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-sporim}
+    volumes:
+      - sporim_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sporim} -d ${POSTGRES_DB:-sporim}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    logging: *default-logging
+
+  backend:
+    image: ghcr.io/${GHCR_OWNER:-ilya034}/sporim/backend:${IMAGE_TAG:-latest}
+    container_name: sporim-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
+      ASPNETCORE_URLS: http://+:5000
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-sporim};Username=${POSTGRES_USER:-sporim};Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      Database__ApplyMigrationsOnStartup: ${APPLY_MIGRATIONS_ON_STARTUP:-true}
+      Seeding__Enabled: ${SEEDING_ENABLED:-false}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY (>= 32 chars) in .env}
+      EmailOtp__DevFixedCode: ${EMAIL_OTP_DEV_FIXED_CODE:-}
+      Cors__AllowedOrigins__0: https://${DOMAIN:?Set DOMAIN in .env}
+      BootstrapAdmin__Enabled: ${BOOTSTRAP_ADMIN_ENABLED:-false}
+      BootstrapAdmin__Email: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BootstrapAdmin__Username: ${BOOTSTRAP_ADMIN_USERNAME:-}
+      BootstrapAdmin__DisplayName: ${BOOTSTRAP_ADMIN_DISPLAY_NAME:-}
+    logging: *default-logging
+
+  frontend:
+    image: ghcr.io/${GHCR_OWNER:-ilya034}/sporim/frontend:${IMAGE_TAG:-latest}
+    container_name: sporim-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    logging: *default-logging
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: sporim-caddy
+    restart: unless-stopped
+    depends_on:
+      - frontend
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - sporim_caddy_data:/data
+      - sporim_caddy_config:/config
+    logging: *default-logging
+
+volumes:
+  sporim_pg_data:
+  sporim_caddy_data:
+  sporim_caddy_config:

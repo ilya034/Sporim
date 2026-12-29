@@ -1,7 +1,7 @@
 import { StakeSummary } from '../components/StakeSummary'
 import { CancelStake } from '../components/CancelStake'
 import { ShareProofButton } from '../components/ShareProofButton'
-import { attemptSlot, readAttempt, PredictionRejected, type PredictionAttempt } from '../api/predictionAttempt'
+import { attemptSlot, createUuid, readAttempt, PredictionRejected, type PredictionAttempt } from '../api/predictionAttempt'
 import { PredictionReview } from '../components/PredictionReview'
 import '../components/prediction-review.css'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -173,7 +173,7 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
     const explanation = thesis.trim()
     setSubmissionError('')
     setReview({
-      key: crypto.randomUUID(),
+      key: createUuid(),
       body: {
         outcomeId,
         stake,

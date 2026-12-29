@@ -37,7 +37,10 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  const isLocalApi = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000').includes('localhost')
+  const configuredApiUrl = import.meta.env.VITE_API_BASE_URL
+  const isLocalApi = configuredApiUrl
+    ? configuredApiUrl.includes('localhost') || configuredApiUrl.includes('127.0.0.1')
+    : typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname)
 
   useEffect(() => {
     if (cooldown <= 0) return

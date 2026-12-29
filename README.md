@@ -219,3 +219,43 @@ dotnet test Project.slnx
 cd frontend
 npm test
 ```
+
+---
+
+## Развёртывание на тестовом стенде (Docker Compose + GHCR + HTTPS)
+
+Образы `backend` и `frontend` собираются автоматически в GitHub Actions ([`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml)) при пуше в `master` (или вручную через `workflow_dispatch`) и публикуются в GitHub Container Registry:
+
+- `ghcr.io/<owner>/sporim/backend:latest`
+- `ghcr.io/<owner>/sporim/frontend:latest`
+
+Образ `frontend` собирается с `VITE_API_BASE_URL=""`, а встроенный Nginx проксирует `/api/`, `/admin/`, `/docs`, `/openapi/` и `/health` на контейнер `backend:5000`. Внешний HTTPS автоматически обслуживает **Caddy** (Let's Encrypt / ZeroSSL).
+
+### Шаги на сервере
+
+1. Создайте A-запись для домена (например, DDNS-поддомен на `afraid.org`) на IP сервера и откройте порты `80/tcp`, `443/tcp` (и `443/udp`).
+2. Скопируйте на сервер файлы `docker-compose.deploy.yml`, `deploy/Caddyfile` и создайте `.env` на основе `deploy/.env.example`:
+   ```bash
+   cp deploy/.env.example .env
+   # Сгенерируйте секреты и укажите свой DOMAIN, ACME_EMAIL, POSTGRES_PASSWORD и JWT_SIGNING_KEY:
+   openssl rand -base64 48
+   ```
+3. Если пакеты в GHCR приватные, выполните вход (с PAT-токеном с правом `read:packages`):
+   ```bash
+   echo "<GITHUB_PAT>" | docker login ghcr.io -u <GITHUB_USER> --password-stdin
+   ```
+4. Поднимите стенд:
+   ```bash
+   docker compose -f docker-compose.deploy.yml pull
+   docker compose -f docker-compose.deploy.yml up -d
+   ```
+5. Обновление стенда после нового деплоя в GHCR:
+   ```bash
+   docker compose -f docker-compose.deploy.yml pull && docker compose -f docker-compose.deploy.yml up -d
+   ```
+
+После запуска будут доступны:
+- `https://<DOMAIN>/` — веб-клиент «СПОРИМ»
+- `https://<DOMAIN>/admin/` — встроенная панель модератора
+- `https://<DOMAIN>/docs` — OpenAPI / Scalar документация
+- `https://<DOMAIN>/health` — healthcheck бэкенда и PostgreSQL
