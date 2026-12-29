@@ -9,12 +9,21 @@ services:
     image: postgres:16-alpine
     container_name: sporim-postgres
     restart: unless-stopped
+    mem_limit: 200m
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - max_connections=40
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-sporim}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-sporim}
     volumes:
       - sporim_pg_data:/var/lib/postgresql/data
+    networks:
+      - sporim_internal
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sporim} -d ${POSTGRES_DB:-sporim}"]
       interval: 5s
@@ -26,12 +35,14 @@ services:
     image: ghcr.io/${GHCR_OWNER:-ilya034}/sporim/backend:${IMAGE_TAG:-latest}
     container_name: sporim-backend
     restart: unless-stopped
+    mem_limit: 320m
     depends_on:
       postgres:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
       ASPNETCORE_URLS: http://+:5000
+      DOTNET_GCHeapHardLimit: "0x10000000"
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-sporim};Username=${POSTGRES_USER:-sporim};Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       Database__ApplyMigrationsOnStartup: ${APPLY_MIGRATIONS_ON_STARTUP:-true}
       Seeding__Enabled: ${SEEDING_ENABLED:-false}
@@ -42,36 +53,28 @@ services:
       BootstrapAdmin__Email: ${BOOTSTRAP_ADMIN_EMAIL:-}
       BootstrapAdmin__Username: ${BOOTSTRAP_ADMIN_USERNAME:-}
       BootstrapAdmin__DisplayName: ${BOOTSTRAP_ADMIN_DISPLAY_NAME:-}
+    networks:
+      - sporim_internal
     logging: *default-logging
 
   frontend:
     image: ghcr.io/${GHCR_OWNER:-ilya034}/sporim/frontend:${IMAGE_TAG:-latest}
     container_name: sporim-frontend
     restart: unless-stopped
+    mem_limit: 64m
     depends_on:
       - backend
+    networks:
+      - sporim_internal
+      - proxy_net
     logging: *default-logging
 
-  caddy:
-    image: caddy:2-alpine
-    container_name: sporim-caddy
-    restart: unless-stopped
-    depends_on:
-      - frontend
-    environment:
-      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
-      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - sporim_caddy_data:/data
-      - sporim_caddy_config:/config
-    logging: *default-logging
+networks:
+  sporim_internal:
+    driver: bridge
+  proxy_net:
+    name: ${PROXY_NETWORK:-services_vps_net}
+    external: true
 
 volumes:
   sporim_pg_data:
-  sporim_caddy_data:
-  sporim_caddy_config:
