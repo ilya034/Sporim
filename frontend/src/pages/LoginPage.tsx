@@ -33,6 +33,7 @@ export function LoginPage() {
   const [codeSent, setCodeSent] = useState(false)
   const [cooldown, setCooldown] = useState(0)
   const [oauthHandle, setOauthHandle] = useState('')
+  const [consentAccepted, setConsentAccepted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -53,6 +54,10 @@ export function LoginPage() {
   async function handleRequestCode(event: FormEvent) {
     event.preventDefault()
     if (busy) return
+    if (!consentAccepted) {
+      setError('Подтвердите согласие на обработку персональных данных')
+      return
+    }
     setBusy(true)
     setError('')
     setNotice('')
@@ -90,6 +95,10 @@ export function LoginPage() {
 
   async function handleOAuth(provider: OAuthProvider, tokenOverride?: string) {
     if (busy) return
+    if (!tokenOverride && !consentAccepted) {
+      setError('Подтвердите согласие на обработку персональных данных')
+      return
+    }
     const token = (tokenOverride ?? oauthHandle).trim()
     if (!token) {
       setError('Введите логин или токен для входа через провайдер')
@@ -152,6 +161,27 @@ export function LoginPage() {
     )
   }
 
+  const consentCheckbox = (
+    <label className="auth-consent">
+      <input
+        type="checkbox"
+        checked={consentAccepted}
+        disabled={busy}
+        onChange={e => { setConsentAccepted(e.target.checked); setError('') }}
+      />
+      <span>
+        Даю{' '}
+        <Link to="/consent" target="_blank" rel="noopener noreferrer">
+          согласие на обработку персональных данных
+        </Link>{' '}
+        и подтверждаю ознакомление с{' '}
+        <Link to="/privacy" target="_blank" rel="noopener noreferrer">
+          Политикой обработки персональных данных
+        </Link>
+      </span>
+    </label>
+  )
+
   return (
     <section className="page-container auth-page">
       <div className="auth-card">
@@ -197,7 +227,12 @@ export function LoginPage() {
                   onChange={e => { setEmail(e.target.value); setError('') }}
                 />
               </label>
-              <button className="button button-primary" type="submit" disabled={busy || !email.trim()}>
+              {consentCheckbox}
+              <button
+                className="button button-primary"
+                type="submit"
+                disabled={busy || !email.trim() || !consentAccepted}
+              >
                 {busy ? 'Отправляем код…' : 'Получить код'}
               </button>
             </form>
@@ -254,11 +289,12 @@ export function LoginPage() {
                 onChange={e => { setOauthHandle(e.target.value); setError('') }}
               />
             </label>
+            {consentCheckbox}
             <div className="auth-oauth-buttons">
               <button
                 type="button"
                 className="button button-primary"
-                disabled={busy || !oauthHandle.trim()}
+                disabled={busy || !oauthHandle.trim() || !consentAccepted}
                 onClick={() => handleOAuth('telegram')}
               >
                 {busy ? 'Выполняем вход…' : 'Войти через Telegram'}
@@ -266,7 +302,7 @@ export function LoginPage() {
               <button
                 type="button"
                 className="button button-secondary"
-                disabled={busy || !oauthHandle.trim()}
+                disabled={busy || !oauthHandle.trim() || !consentAccepted}
                 onClick={() => handleOAuth('vk')}
               >
                 Войти через VK

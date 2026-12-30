@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Sporim.Domain.IdentityWallet.Repositories;
 using Sporim.Domain.IdentityWallet.ValueObjects;
@@ -6,6 +7,26 @@ namespace Sporim.Application.Features.Auth;
 
 internal static partial class AuthUsernameHelper
 {
+    private const string NeutralAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+    public static async Task<Username> GenerateNeutralAsync(
+        IUserRepository userRepository,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var suffix = GenerateRandomCode(6);
+            var candidate = Username.Create($"player_{suffix}").Value;
+            if (await userRepository.GetByUsernameAsync(candidate, cancellationToken) is null)
+            {
+                return candidate;
+            }
+        }
+
+        var fallback = $"player_{Guid.NewGuid():N}"[..15];
+        return Username.Create(fallback).Value;
+    }
+
     public static async Task<Username> GenerateUniqueAsync(
         string? rawBase,
         IUserRepository userRepository,
@@ -37,6 +58,17 @@ internal static partial class AuthUsernameHelper
         var fallbackPrefixMax = Username.MaxLength - randomSuffix.Length;
         var fallbackPrefix = candidate.Length > fallbackPrefixMax ? candidate[..fallbackPrefixMax] : candidate;
         return Username.Create($"{fallbackPrefix}{randomSuffix}").Value;
+    }
+
+    private static string GenerateRandomCode(int length)
+    {
+        var chars = new char[length];
+        for (var i = 0; i < length; i++)
+        {
+            chars[i] = NeutralAlphabet[RandomNumberGenerator.GetInt32(NeutralAlphabet.Length)];
+        }
+
+        return new string(chars);
     }
 
     private static string SanitizeBase(string? raw)

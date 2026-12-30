@@ -90,10 +90,12 @@ public sealed class VerifyEmailCodeCommandHandler(
             var now = dateTimeProvider.UtcNow;
             var userId = UserId.New();
 
-            var localPart = email.Value.Split('@')[0];
-            var username = await AuthUsernameHelper.GenerateUniqueAsync(localPart, userRepository, ct);
+            var username = await AuthUsernameHelper.GenerateNeutralAsync(userRepository, ct);
+            var shortSuffix = username.Value.StartsWith("player_", StringComparison.Ordinal)
+                ? username.Value["player_".Length..]
+                : username.Value;
 
-            var displayNameResult = DisplayName.Create(localPart);
+            var displayNameResult = DisplayName.Create($"Игрок {shortSuffix}");
             if (displayNameResult.IsFailure)
             {
                 displayNameResult = DisplayName.Create(username.Value);

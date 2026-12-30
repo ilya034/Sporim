@@ -166,11 +166,15 @@ public sealed class AuthHandlersAndServicesTests
         Assert.True(wrongVerify.IsFailure);
         Assert.Equal(DomainErrorCode.ValidationError, wrongVerify.Error!.Code);
 
-        // Correct code succeeds and creates user with welcome bonus
+        // Correct code succeeds and creates user with welcome bonus and neutral username (no email leak)
         var okVerify = await verifyHandler.HandleAsync(new VerifyEmailCodeCommand("student@sporim.ru", "482910"));
         Assert.True(okVerify.IsSuccess);
         Assert.Equal(Wallet.DefaultWelcomeBonus, okVerify.Value.User.Balance);
         Assert.False(string.IsNullOrWhiteSpace(okVerify.Value.AccessToken));
+        Assert.StartsWith("player_", okVerify.Value.User.Username);
+        Assert.DoesNotContain("student", okVerify.Value.User.Username, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("student", okVerify.Value.User.DisplayName, StringComparison.OrdinalIgnoreCase);
+        Assert.False(store.Users.Single().Notifications.MarketAndResultNotificationsEnabled);
 
         // Reusing same code fails (one-time)
         var replayVerify = await verifyHandler.HandleAsync(new VerifyEmailCodeCommand("student@sporim.ru", "482910"));

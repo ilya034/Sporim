@@ -84,7 +84,7 @@ internal sealed class HttpEmailOtpSender : IEmailOtpSender, IDisposable
             {
                 _logger?.LogInformation(
                     "Email OTP sent to {Recipient} via {Provider}.",
-                    recipient.Value,
+                    MaskEmail(recipient.Value),
                     _options.NormalizedProvider);
                 return Result.Success();
             }
@@ -199,6 +199,18 @@ internal sealed class HttpEmailOtpSender : IEmailOtpSender, IDisposable
             },
             options: JsonOptions);
         return request;
+    }
+
+    private static string MaskEmail(string email)
+    {
+        var atIndex = email.IndexOf('@');
+        if (atIndex <= 0)
+        {
+            return "***";
+        }
+
+        var localPrefix = email[..1];
+        return $"{localPrefix}***{email[atIndex..]}";
     }
 
     public void Dispose()

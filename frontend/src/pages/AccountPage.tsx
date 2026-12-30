@@ -52,7 +52,7 @@ function summarize(history: MyPredictionItem[]): UserStats {
 }
 
 function readDemoProfileSettings(defaultName: string): ProfileSettingsValue {
-  const defaults = { name: defaultName, email: '', notifications: true }
+  const defaults = { name: defaultName, email: '', notifications: false }
   try {
     const saved = JSON.parse(localStorage.getItem('sporim.profile.demo') || 'null')
     if (saved && typeof saved.name === 'string' && typeof saved.email === 'string'
@@ -97,7 +97,7 @@ async function loadAccount(signal: AbortSignal): Promise<Account> {
     username: profile.username,
     role: profile.role,
     email: profile.email ?? '',
-    notificationsEnabled: profile.notificationsEnabled ?? true,
+    notificationsEnabled: profile.notificationsEnabled ?? false,
     balance: profile.balance,
     history,
     stats: profile.stats ?? summarize(history),

@@ -27,7 +27,7 @@ public sealed class IdentityWalletTests
         Assert.Equal("vanya_analyst", user.Username.Value);
         Assert.Equal("Ваня", user.DisplayName.Value);
         Assert.Equal("vanya@sporim.ru", user.Email?.Value);
-        Assert.True(user.Notifications.MarketAndResultNotificationsEnabled);
+        Assert.False(user.Notifications.MarketAndResultNotificationsEnabled);
         Assert.False(user.HasModerationRights());
         Assert.Contains(user.DomainEvents, e => e is UserRegisteredDomainEvent);
     }
@@ -67,13 +67,13 @@ public sealed class IdentityWalletTests
         var result = user.UpdateProfile(
             DisplayName.Create("Артём").Value,
             null,
-            new NotificationSettings(false),
+            new NotificationSettings(true),
             Now.AddHours(1));
 
         Assert.True(result.IsSuccess);
         Assert.Equal("Артём", user.DisplayName.Value);
         Assert.Null(user.Email);
-        Assert.False(user.Notifications.MarketAndResultNotificationsEnabled);
+        Assert.True(user.Notifications.MarketAndResultNotificationsEnabled);
         var updatedEvent = Assert.Single(user.DomainEvents);
         Assert.IsType<UserProfileUpdatedDomainEvent>(updatedEvent);
     }
