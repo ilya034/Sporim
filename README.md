@@ -219,3 +219,43 @@ dotnet test Project.slnx
 cd frontend
 npm test
 ```
+
+---
+
+## Развёртывание на тестовом стенде (Docker Compose + GHCR + Nginx)
+
+Образы `backend` и `frontend` собираются автоматически в GitHub Actions ([`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml)) при пуше в `master` (или вручную через `workflow_dispatch`) и публикуются в GitHub Container Registry:
+
+- `ghcr.io/<owner>/sporim/backend:<tag>`
+- `ghcr.io/<owner>/sporim/frontend:<tag>`
+
+Образ `frontend` собирается с `VITE_API_BASE_URL=""`, а встроенный Nginx проксирует `/api/`, `/admin/`, `/docs`, `/openapi/` и `/health` на контейнер `backend:5000`. Внешний TLS/HTTPS обслуживается существующим контейнером `nginx` + `certbot` через общую сеть (`PROXY_NETWORK=services_vps_net`).
+
+### Шаги на сервере
+
+1. Создайте A-запись для домена (например, `sporim.soon.it`) на IP сервера.
+2. Подготовьте рабочий каталог на сервере (например, `/opt/sporim`), скопируйте `docker-compose.deploy.yml` и создайте `.env` из `deploy/.env.example`:
+   ```bash
+   cp deploy/.env.example .env
+   openssl rand -base64 48 # используйте для JWT_SIGNING_KEY и POSTGRES_PASSWORD
+   ```
+3. Если пакеты в GHCR приватные, выполните вход (с PAT-токеном с правом `read:packages`):
+   ```bash
+   echo "<GITHUB_PAT>" | docker login ghcr.io -u <GITHUB_USER> --password-stdin
+   ```
+4. Выпустите сертификат Let's Encrypt через существующий `certbot`, добавьте SNI-маршрут в `nginx.conf` и конфиг по шаблону [`deploy/nginx-sporim.conf`](deploy/nginx-sporim.conf), затем перезагрузите `nginx`.
+5. Поднимите стенд:
+   ```bash
+   docker compose -f docker-compose.deploy.yml pull
+   docker compose -f docker-compose.deploy.yml up -d
+   ```
+6. Обновление стенда после новой сборки в GHCR:
+   ```bash
+   docker compose -f docker-compose.deploy.yml pull && docker compose -f docker-compose.deploy.yml up -d
+   ```
+
+После запуска будут доступны:
+- `https://<DOMAIN>/` — веб-клиент «СПОРИМ»
+- `https://<DOMAIN>/admin/` — встроенная панель модератора
+- `https://<DOMAIN>/docs` — OpenAPI / Scalar документация
+- `https://<DOMAIN>/health` — healthcheck бэкенда и PostgreSQL

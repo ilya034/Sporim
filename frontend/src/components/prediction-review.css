@@ -1,14 +1,36 @@
-.prediction-form textarea {
+.prediction-form textarea,
+.prediction-form #prediction-probability {
   width: 100%;
   box-sizing: border-box;
-  min-height: 4.5rem;
-  resize: vertical;
   padding: .65rem;
   color: inherit;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
   font: inherit;
+}
+.prediction-form textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+.prediction-form #prediction-argument {
+  display: grid;
+  gap: 8px;
+}
+.prediction-form #prediction-argument[hidden] {
+  display: none;
+}
+.button-compact {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+.prediction-proof-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
 }
 .prediction-review dl { margin: 0; }
 .prediction-review dt { margin-top: .5rem; font-weight: 600; }

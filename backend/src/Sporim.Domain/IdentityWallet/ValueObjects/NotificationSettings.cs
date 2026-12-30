@@ -1,6 +1,6 @@
 namespace Sporim.Domain.IdentityWallet.ValueObjects;
 
-public sealed record NotificationSettings(bool MarketAndResultNotificationsEnabled = true)
+public sealed record NotificationSettings(bool MarketAndResultNotificationsEnabled = false)
 {
-    public static NotificationSettings Default => new(true);
+    public static NotificationSettings Default => new(false);
 }

@@ -21,6 +21,9 @@ export function PredictionReview({ attempt, balance, outcome, pending, busy, onE
       <dl>
         <dt>Исход</dt><dd>{outcome}</dd>
         <dt>Ставка</dt><dd>{attempt.body.stake} б.</dd>
+        {attempt.body.estimatedProbability !== undefined && (
+          <><dt>Оценка вероятности</dt><dd>{attempt.body.estimatedProbability}%</dd></>
+        )}
         {attempt.body.thesis && <><dt>Пояснение</dt><dd>{attempt.body.thesis}</dd></>}
       </dl>
       <StakeSummary stake={stake} coefficient={expectedCoefficient}

@@ -4,6 +4,7 @@ import {
   categoryLabels,
   formatCompactNumber,
   formatDate,
+  formatOutcomeBadge,
   statusLabels,
 } from '../utils/formatters'
 import { EventVisual } from './EventVisual'
@@ -57,12 +58,24 @@ export function EventCard({ event }: EventCardProps) {
         </div>
 
         <div className="outcome-preview" aria-label="Распределение прогнозов">
-          {event.outcomes.slice(0, 2).map((outcome, index) => (
-            <span className={index === 0 ? 'yes' : 'no'} key={outcome.id}>
-              {outcome.code === 'YES' ? 'Да' : 'Нет'}{' '}
-              <strong>{outcome.consensusPercent ?? 0}%</strong>
+          {event.outcomes.slice(0, 3).map((outcome, index) => {
+            const tone = outcome.code.toUpperCase() === 'YES'
+              ? 'yes'
+              : outcome.code.toUpperCase() === 'NO'
+                ? 'no'
+                : index === 0 ? 'yes' : index === 1 ? 'no' : 'neutral'
+            return (
+              <span className={tone} key={outcome.id}>
+                <span>{formatOutcomeBadge(outcome, index)}</span>{' '}
+                <strong>{outcome.consensusPercent ?? 0}%</strong>
+              </span>
+            )
+          })}
+          {event.outcomes.length > 3 && (
+            <span className="neutral">
+              <span>Ещё</span> <strong>+{event.outcomes.length - 3}</strong>
             </span>
-          ))}
+          )}
         </div>
 
         <Link className="card-link" to={`/events/${event.id}`}>

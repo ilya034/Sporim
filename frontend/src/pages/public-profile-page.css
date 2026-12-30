@@ -1,0 +1,139 @@
+.public-profile-page {
+  padding-block: 40px 80px;
+}
+
+.public-profile-demo {
+  margin-top: 16px;
+}
+
+.public-profile-loading {
+  min-height: 240px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+
+.public-profile-card {
+  margin-top: 24px;
+  padding: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(ellipse at top right, rgb(255 107 26 / 12%), transparent 60%),
+    var(--surface);
+}
+
+.public-profile-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--line);
+}
+
+.public-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.public-profile-avatar {
+  width: 68px;
+  height: 68px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 18px;
+  background: var(--brand);
+  color: #141414;
+  font-family: 'Unbounded Variable', sans-serif;
+  font-size: 22px;
+  font-weight: 750;
+}
+
+.public-profile-badges {
+  margin-bottom: 8px;
+}
+
+.public-profile-header h1 {
+  margin: 0 0 6px;
+  font-size: clamp(24px, 3.6vw, 34px);
+  letter-spacing: -0.03em;
+}
+
+.public-profile-sub {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.public-profile-portfolio {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.public-profile-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 16px;
+  margin: 28px 0 0;
+}
+
+.public-profile-stats > div {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  display: grid;
+  gap: 6px;
+}
+
+.public-profile-stats dt {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.public-profile-stats dd {
+  margin: 0;
+  font-family: 'Unbounded Variable', sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.public-profile-stats dd small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.public-profile-stats dd.stat-accent {
+  color: var(--green);
+}
+
+.public-profile-stats > div > span {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+@media (max-width: 700px) {
+  .public-profile-card {
+    padding: 24px 18px;
+  }
+
+  .public-profile-identity {
+    align-items: flex-start;
+  }
+
+  .public-profile-avatar {
+    width: 52px;
+    height: 52px;
+    font-size: 18px;
+  }
+}

@@ -1,4 +1,4 @@
-import type { EventCategory, EventStatus } from '../types'
+import type { EventCategory, EventStatus, Outcome } from '../types'
 
 export const categoryLabels: Record<EventCategory, string> = {
   esports: 'Киберспорт',
@@ -18,6 +18,28 @@ export const statusLabels: Record<EventStatus, string> = {
   canceled: 'Отменено',
 }
 
+export const rankLabels: Record<string, string> = {
+  novice: 'Новичок',
+  analyst: 'Аналитик',
+  strategist: 'Стратег',
+  oracle: 'Оракул',
+  grandmaster: 'Гроссмейстер',
+}
+
+export function formatRank(rankCode?: string | null): string {
+  if (!rankCode) return 'Игрок'
+  return rankLabels[rankCode.toLowerCase()] ?? rankCode
+}
+
+export function formatOutcomeBadge(outcome: Pick<Outcome, 'code' | 'title'>, index: number): string {
+  const code = outcome.code.trim().toUpperCase()
+  if (code === 'YES') return 'Да'
+  if (code === 'NO') return 'Нет'
+  if (code === 'DRAW') return 'Ничья'
+  if (outcome.code.trim() && outcome.code.trim().length <= 12) return outcome.code.trim()
+  return `#${index + 1}`
+}
+
 export function formatDate(value: string, includeTime = true) {
   return new Intl.DateTimeFormat('ru-RU', {
     day: 'numeric',
@@ -32,4 +54,14 @@ export function formatCompactNumber(value: number) {
     notation: value >= 1000 ? 'compact' : 'standard',
     maximumFractionDigits: 1,
   }).format(value)
+}
+
+export function formatInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map(part => Array.from(part)[0] ?? '')
+    .join('')
+    .toLocaleUpperCase('ru-RU') || 'С'
 }

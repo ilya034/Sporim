@@ -1,6 +1,7 @@
 import { StakeSummary } from '../components/StakeSummary'
 import { CancelStake } from '../components/CancelStake'
-import { attemptSlot, readAttempt, PredictionRejected, type PredictionAttempt } from '../api/predictionAttempt'
+import { ShareProofButton } from '../components/ShareProofButton'
+import { attemptSlot, createUuid, readAttempt, PredictionRejected, type PredictionAttempt } from '../api/predictionAttempt'
 import { PredictionReview } from '../components/PredictionReview'
 import '../components/prediction-review.css'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -15,6 +16,7 @@ import {
   categoryLabels,
   formatCompactNumber,
   formatDate,
+  formatOutcomeBadge,
   statusLabels,
 } from '../utils/formatters'
 
@@ -42,6 +44,7 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
   const submitting = useRef(false)
   const [argumentOpen, setArgumentOpen] = useState(false)
   const [thesis, setThesis] = useState('')
+  const [probabilityInput, setProbabilityInput] = useState('')
   const [review, setReview] = useState<PredictionAttempt | null>(null)
   const [pending, setPending] = useState(false)
   const [slot, setSlot] = useState('')
@@ -66,8 +69,11 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
         setPending(true)
         setOutcomeId(saved.body.outcomeId)
         setStakeInput(String(saved.body.stake))
-        setArgumentOpen(Boolean(saved.body.thesis))
+        setArgumentOpen(Boolean(saved.body.thesis || saved.body.estimatedProbability !== undefined))
         setThesis(saved.body.thesis ?? '')
+        setProbabilityInput(
+          saved.body.estimatedProbability !== undefined ? String(saved.body.estimatedProbability) : '',
+        )
       }
     }).catch(() => {
       if (!ignore) setSubmissionError('Не удалось открыть хранилище вкладки для безопасного повтора')
@@ -150,6 +156,11 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
   const stakeError = !Number.isSafeInteger(stake) || stake < 0
     ? 'Введи целое число баллов от 0'
     : wallet && stake > wallet.balance ? 'Недостаточно баллов для этой ставки' : ''
+  const parsedProbability = probabilityInput.trim() ? Number(probabilityInput.trim()) : undefined
+  const probabilityError = parsedProbability !== undefined
+    && (!Number.isSafeInteger(parsedProbability) || parsedProbability < 1 || parsedProbability > 99)
+    ? 'Вероятность должна быть целым числом от 1 до 99'
+    : ''
 
   async function handlePrediction(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault()
@@ -158,12 +169,18 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
       setDeadlinePassed(true)
       return
     }
-    if (!outcomeId || stakeError || !slot || review) return
+    if (!outcomeId || stakeError || probabilityError || !slot || review) return
     const explanation = thesis.trim()
     setSubmissionError('')
     setReview({
-      key: crypto.randomUUID(),
-      body: { outcomeId, stake, expectedCoefficient, ...(explanation && { thesis: explanation }) },
+      key: createUuid(),
+      body: {
+        outcomeId,
+        stake,
+        expectedCoefficient,
+        ...(explanation && { thesis: explanation }),
+        ...(parsedProbability !== undefined && { estimatedProbability: parsedProbability }),
+      },
     })
   }
 
@@ -203,6 +220,7 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
       setReview(null)
       setPending(false)
       setThesis('')
+      setProbabilityInput('')
       setArgumentOpen(false)
       updatePrediction(prediction, updatedBalance)
     } catch (cause) {
@@ -332,7 +350,7 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
                       />
                     )}
                     <div className="outcome-title">
-                      <span>{outcome.code === 'YES' ? 'Да' : 'Нет'}</span>
+                      <span>{formatOutcomeBadge(outcome, index)}</span>
                       <div>
                         <h3>{outcome.title}</h3>
                         {isOpen && outcome.coefficient !== undefined && (
@@ -352,24 +370,52 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
             </fieldset>
 
             {isOpen ? (
-              <fieldset className="prediction-form panel-note" disabled={isSubmitting || needsLogin || !wallet}>
+              needsLogin ? (
+                <div className="panel-note">
+                  <span>Нужен вход в аккаунт</span>
+                  <p>Войдите, чтобы зафиксировать прогноз, ставку и получить публичную пруф-ссылку.</p>
+                  <Link
+                    className="button button-primary"
+                    to={`/login?returnTo=${encodeURIComponent(`/events/${event.id}`)}`}
+                  >
+                    Войти, чтобы сделать прогноз
+                  </Link>
+                </div>
+              ) : (
+              <fieldset className="prediction-form panel-note" disabled={isSubmitting || !wallet}>
                 <button type="button" className="button button-secondary"
                   aria-expanded={argumentOpen} aria-controls="prediction-argument"
                   onClick={() => setArgumentOpen(open => !open)}>
-                  {argumentOpen ? 'Свернуть аргумент' : thesis.trim() ? 'Показать аргумент' : 'Добавить аргумент'}
+                  {argumentOpen
+                    ? 'Свернуть аргумент и вероятность'
+                    : thesis.trim() || probabilityInput.trim()
+                      ? 'Показать аргумент и вероятность'
+                      : 'Добавить аргумент / вероятность'}
                 </button>
                 <div id="prediction-argument" hidden={!argumentOpen}>
                   <label htmlFor="prediction-thesis">Пояснение (необязательно, до 500 символов)</label>
                   <textarea id="prediction-thesis" value={thesis} maxLength={500}
                     onChange={change => setThesis(change.target.value)} />
+                  <label htmlFor="prediction-probability">Оценка вероятности в % (1–99, для Brier Score, необязательно)</label>
+                  <input
+                    id="prediction-probability"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={99}
+                    step={1}
+                    placeholder="Например, 70"
+                    value={probabilityInput}
+                    aria-invalid={Boolean(probabilityError)}
+                    onChange={change => setProbabilityInput(change.target.value)}
+                  />
+                  {probabilityError && <small className="prediction-error">{probabilityError}</small>}
                 </div>
                 <div className="stake-label">
                   <label htmlFor="prediction-stake">{predictions.length ? 'Новая ставка' : 'Ставка'}, игровые баллы</label>
-                  <small>{needsLogin
-                    ? 'Войди в аккаунт, чтобы отправить прогноз'
-                    : wallet
-                      ? `${isDemo ? 'Демо-баланс' : 'Доступно'} · ${wallet.balance.toLocaleString('ru-RU')} б.`
-                      : walletLoading ? 'Загружаем баланс…' : walletError}</small>
+                  <small>{wallet
+                    ? `${isDemo ? 'Демо-баланс' : 'Доступно'} · ${wallet.balance.toLocaleString('ru-RU')} б.`
+                    : walletLoading ? 'Загружаем баланс…' : walletError}</small>
                 </div>
                 <div className="prediction-controls">
                   <input
@@ -404,10 +450,11 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
                       <StakeSummary stake={stake} coefficient={expectedCoefficient} balance={wallet.balance} />
                     </>)}
                 </div>
-                <button className="button button-primary" type="submit" disabled={!outcomeId || !!stakeError || !slot}>
+                <button className="button button-primary" type="submit" disabled={!outcomeId || !!stakeError || !!probabilityError || !slot}>
                   Проверить прогноз
                 </button>
               </fieldset>
+              )
             ) : (
               <div className="panel-note closed">
                 <span>Приём прогнозов завершён</span>
@@ -434,13 +481,24 @@ function EventDetailsContent({ eventId }: { eventId: string }) {
                     {prediction.isWin === true && prediction.payoutAmount != null && (
                       <small>Выплачено · {prediction.payoutAmount} б.</small>
                     )}
+                    {prediction.estimatedProbability != null && (
+                      <small>Оценка вероятности · {prediction.estimatedProbability}%</small>
+                    )}
                     {prediction.thesisText && <small>Пояснение · {prediction.thesisText}</small>}
                     <small>{isDemo ? 'Время в деморежиме' : 'Серверное время'} · <time dateTime={prediction.createdAt}>
                       {new Date(prediction.createdAt).toLocaleString('ru-RU')}</time></small>
                     {receipt?.id === prediction.id ? <small>{prediction.canceledAt ? 'Баланс после отмены' : 'Баланс после отправки'} · {receipt.balance} б.</small>
                       : null}
                     {prediction.shortCode && (
-                      <small>Код подтверждения · {prediction.shortCode}</small>
+                      <div className="prediction-proof-actions">
+                        <Link
+                          className="button button-secondary button-compact"
+                          to={`/p/${encodeURIComponent(prediction.shortCode)}`}
+                        >
+                          Открыть пруф
+                        </Link>
+                        <ShareProofButton shortCode={prediction.shortCode} compact />
+                      </div>
                     )}
                   </div>
                   {prediction.cancellationQuote && !prediction.canceledAt && (

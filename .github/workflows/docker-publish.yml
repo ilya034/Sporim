@@ -1,14 +1,26 @@
-
 name: Publish Docker Images
 
 on:
-#  push:
-#    branches: [main]
+  push:
+    branches: [master]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - '.github/workflows/docker-publish.yml'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional extra image tag (e.g. staging or v1.0.0)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
   packages: write
+
+concurrency:
+  group: docker-publish-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   publish:
@@ -17,20 +29,46 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [frontend, backend]
+        include:
+          - app: backend
+            context: ./backend
+            build_args: ''
+          - app: frontend
+            context: ./frontend
+            build_args: |
+              VITE_USE_MOCK_API=false
+              VITE_API_BASE_URL=
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set image name
-        id: image
+      - name: Prepare image metadata
+        id: meta
         env:
           REPOSITORY: ${{ github.repository }}
           APP: ${{ matrix.app }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          EXTRA_TAG: ${{ inputs.tag }}
         run: |
-          echo "name=ghcr.io/${REPOSITORY,,}/${APP}" \
-            >> "$GITHUB_OUTPUT"
+          IMAGE="ghcr.io/${REPOSITORY,,}/${APP}"
+          TAGS="${IMAGE}:${SHA}"
+          if [ "${BRANCH}" = "master" ]; then
+            TAGS="${TAGS}"$'\n'"${IMAGE}:latest"$'\n'"${IMAGE}:master"
+          else
+            SAFE_BRANCH="$(echo "${BRANCH}" | tr '/_' '--' | tr -cd 'a-zA-Z0-9.-')"
+            TAGS="${TAGS}"$'\n'"${IMAGE}:${SAFE_BRANCH}"
+          fi
+          if [ -n "${EXTRA_TAG}" ]; then
+            TAGS="${TAGS}"$'\n'"${IMAGE}:${EXTRA_TAG}"
+          fi
+          {
+            echo "image=${IMAGE}"
+            echo "tags<<EOF"
+            echo "${TAGS}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -45,10 +83,13 @@ jobs:
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
-          context: ./${{ matrix.app }}
+          context: ${{ matrix.context }}
+          platforms: linux/amd64
           push: true
-          tags: |
-            ${{ steps.image.outputs.name }}:main
-            ${{ steps.image.outputs.name }}:${{ github.sha }}
+          build-args: ${{ matrix.build_args }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
